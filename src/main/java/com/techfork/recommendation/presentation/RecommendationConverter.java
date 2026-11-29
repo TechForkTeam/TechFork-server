@@ -1,57 +1,45 @@
 package com.techfork.recommendation.presentation;
 
-import com.techfork.post.domain.Post;
-import com.techfork.post.domain.PostKeyword;
+import com.techfork.recommendation.application.query.result.GetRecommendationsResult;
+import com.techfork.recommendation.application.query.result.RecommendedPostItemResult;
 import com.techfork.recommendation.presentation.response.RecommendationListResponse;
 import com.techfork.recommendation.presentation.response.RecommendedPostDto;
-import com.techfork.recommendation.domain.RecommendedPost;
-import com.techfork.global.util.CloudflareThirdPartyThumbnailOptimizer;
-import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
 
 @Component
-@RequiredArgsConstructor
 public class RecommendationConverter {
 
-    private final CloudflareThirdPartyThumbnailOptimizer thumbnailOptimizer;
-
-    public RecommendationListResponse toRecommendationListResponse(List<RecommendedPost> recommendedPosts) {
-        List<RecommendedPostDto> dtos = recommendedPosts.stream()
+    public RecommendationListResponse toRecommendationListResponse(GetRecommendationsResult result) {
+        List<RecommendedPostDto> dtos = result.recommendations().stream()
                 .map(this::toRecommendedPostDto)
                 .toList();
 
         return RecommendationListResponse.builder()
                 .recommendations(dtos)
-                .totalCount(dtos.size())
+                .totalCount(result.totalCount())
                 .build();
     }
 
-    public RecommendedPostDto toRecommendedPostDto(RecommendedPost recommendedPost) {
-        Post post = recommendedPost.getPost();
-
-        List<String> keywords = post.getKeywords().stream()
-                .map(PostKeyword::getKeyword)
-                .toList();
-
+    private RecommendedPostDto toRecommendedPostDto(RecommendedPostItemResult item) {
         return RecommendedPostDto.builder()
-                .id(recommendedPost.getId())
-                .postId(post.getId())
-                .title(post.getTitle())
-                .shortSummary(post.getShortSummary())
-                .company(post.getCompany())
-                .url(post.getUrl())
-                .logoUrl(post.getTechBlog().getLogoUrl())
-                .thumbnailUrl(thumbnailOptimizer.optimize(post.getThumbnailUrl()))
-                .viewCount(post.getViewCount())
-                .isBookmarked(null) // Will be set later in service layer
-                .publishedAt(post.getPublishedAt())
-                .keywords(keywords)
-                .similarityScore(recommendedPost.getSimilarityScore())
-                .mmrScore(recommendedPost.getMmrScore())
-                .rank(recommendedPost.getRankOrder())
-                .recommendedAt(recommendedPost.getRecommendedAt())
+                .id(item.id())
+                .postId(item.postId())
+                .title(item.title())
+                .shortSummary(item.shortSummary())
+                .company(item.company())
+                .url(item.url())
+                .logoUrl(item.logoUrl())
+                .thumbnailUrl(item.thumbnailUrl())
+                .viewCount(item.viewCount())
+                .isBookmarked(item.isBookmarked())
+                .publishedAt(item.publishedAt())
+                .keywords(item.keywords())
+                .similarityScore(item.similarityScore())
+                .mmrScore(item.mmrScore())
+                .rank(item.rank())
+                .recommendedAt(item.recommendedAt())
                 .build();
     }
 }

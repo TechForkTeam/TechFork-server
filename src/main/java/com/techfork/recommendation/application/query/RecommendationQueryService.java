@@ -1,9 +1,11 @@
 package com.techfork.recommendation.application.query;
 
 import com.techfork.activity.bookmark.application.query.lookup.BookmarkLookupService;
-import com.techfork.recommendation.presentation.RecommendationConverter;
-import com.techfork.recommendation.presentation.response.RecommendationListResponse;
-import com.techfork.recommendation.presentation.response.RecommendedPostDto;
+import com.techfork.global.util.CloudflareThirdPartyThumbnailOptimizer;
+import com.techfork.post.domain.Post;
+import com.techfork.post.domain.PostKeyword;
+import com.techfork.recommendation.application.query.result.GetRecommendationsResult;
+import com.techfork.recommendation.application.query.result.RecommendedPostItemResult;
 import com.techfork.recommendation.domain.RecommendedPost;
 import com.techfork.recommendation.infrastructure.RecommendedPostRepository;
 import com.techfork.useraccount.application.query.lookup.UserLookupService;
@@ -24,37 +26,54 @@ public class RecommendationQueryService {
 
     private final RecommendedPostRepository recommendedPostRepository;
     private final UserLookupService userLookupService;
-    private final RecommendationConverter recommendationConverter;
     private final BookmarkLookupService bookmarkLookupService;
+    private final CloudflareThirdPartyThumbnailOptimizer thumbnailOptimizer;
 
-    public RecommendationListResponse getRecommendations(Long userId) {
+    public GetRecommendationsResult getRecommendations(Long userId) {
         User user = userLookupService.getUserReference(userId);
         List<RecommendedPost> recommendedPosts = recommendedPostRepository.findByUserOrderByRankAsc(user);
         log.info("사용자 {} 추천 목록 조회: {} 개", userId, recommendedPosts.size());
 
-        RecommendationListResponse response = recommendationConverter.toRecommendationListResponse(recommendedPosts);
-        response = attachBookmarkStatus(response, userId);
-
-        return response;
-    }
-
-    private RecommendationListResponse attachBookmarkStatus(RecommendationListResponse response, Long userId) {
-        if (response.recommendations().isEmpty()) {
-            return response;
+        if (recommendedPosts.isEmpty()) {
+            return GetRecommendationsResult.of(List.of());
         }
 
-        List<Long> postIds = response.recommendations().stream()
-                .map(RecommendedPostDto::postId)
+        List<Long> postIds = recommendedPosts.stream()
+                .map(recommendedPost -> recommendedPost.getPost().getId())
                 .toList();
         Set<Long> bookmarkedPostIds = bookmarkLookupService.getBookmarkedPostIds(userId, postIds);
 
-        List<RecommendedPostDto> updatedRecommendations = response.recommendations().stream()
-                .map(dto -> dto.withBookmarkStatus(bookmarkedPostIds.contains(dto.postId())))
+        List<RecommendedPostItemResult> items = recommendedPosts.stream()
+                .map(recommendedPost -> toItemResult(recommendedPost, bookmarkedPostIds))
                 .toList();
 
-        return RecommendationListResponse.builder()
-                .recommendations(updatedRecommendations)
-                .totalCount(response.totalCount())
+        return GetRecommendationsResult.of(items);
+    }
+
+    private RecommendedPostItemResult toItemResult(RecommendedPost recommendedPost, Set<Long> bookmarkedPostIds) {
+        Post post = recommendedPost.getPost();
+
+        List<String> keywords = post.getKeywords().stream()
+                .map(PostKeyword::getKeyword)
+                .toList();
+
+        return RecommendedPostItemResult.builder()
+                .id(recommendedPost.getId())
+                .postId(post.getId())
+                .title(post.getTitle())
+                .shortSummary(post.getShortSummary())
+                .company(post.getCompany())
+                .url(post.getUrl())
+                .logoUrl(post.getTechBlog().getLogoUrl())
+                .thumbnailUrl(thumbnailOptimizer.optimize(post.getThumbnailUrl()))
+                .viewCount(post.getViewCount())
+                .isBookmarked(bookmarkedPostIds.contains(post.getId()))
+                .publishedAt(post.getPublishedAt())
+                .keywords(keywords)
+                .similarityScore(recommendedPost.getSimilarityScore())
+                .mmrScore(recommendedPost.getMmrScore())
+                .rank(recommendedPost.getRankOrder())
+                .recommendedAt(recommendedPost.getRecommendedAt())
                 .build();
     }
 }
