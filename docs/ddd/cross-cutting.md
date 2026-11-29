@@ -119,60 +119,15 @@
 
 ### 6.2 발행/구독 기술 규약 (Spring)
 
-```java
-// 발행: ApplicationEventPublisher.publishEvent()는 같은 트랜잭션 내 동기 호출
-// 커밋 이후에만 실행해야 하는 후처리는 @TransactionalEventListener(phase = AFTER_COMMIT)와 함께 사용
-// 커밋 전에 반드시 성공해야 하는 보안 민감 후처리는 BEFORE_COMMIT 예외를 둘 수 있음
-
-// 발행 지점 예시 (서비스 레이어)
-applicationEventPublisher.publishEvent(new PersonalizedProfileGeneratedEvent(userId, profileVector, keyKeywords));
-
-// 구독 지점 예시 (비동기 처리)
-@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
-@Async("domainEventExecutor")
-public void handleProfileGenerated(PersonalizedProfileGeneratedEvent event) { ... }
-```
-
-핵심 규칙:
-- **기본 후처리 리스너는 `@TransactionalEventListener(phase = AFTER_COMMIT)`을 사용한다.**
-  이유: 트랜잭션 롤백 시 외부 후처리가 실행되지 않도록 보장해야 한다.
-- **보안 민감 후처리는 `BEFORE_COMMIT` 예외를 둘 수 있다.**
-  예: `UserWithdrawnEvent`의 인증 캐시 무효화는 실패 시 탈퇴 트랜잭션을 롤백해야 하므로 `BEFORE_COMMIT`에서 한 번 실행하고, 커밋 직전 재적재 race를 줄이기 위해 `AFTER_COMMIT`에서 한 번 더 실행한다.
-- **비동기 리스너에는 반드시 `@Async`와 전용 `Executor`를 지정한다.**
-  이유: `@Async` 없이 `AFTER_COMMIT` 단독 사용 시 같은 스레드에서 동기 실행된다.
-- **이벤트 발행은 Aggregate 메서드 내부가 아닌 Application Service에서 수행한다.**
-  이유: Spring의 `ApplicationEventPublisher`는 인프라 의존성이므로 도메인 레이어에 주입하지 않는다.
+- 기본 후처리 리스너는 `@TransactionalEventListener(phase = AFTER_COMMIT)`을 사용한다. 롤백 시 외부 후처리가 실행되지 않도록 하기 위해서다.
+- 보안 민감 후처리는 `BEFORE_COMMIT` 예외를 둘 수 있다. 예: `UserWithdrawnEvent`의 인증 캐시 무효화는 실패 시 탈퇴를 롤백해야 하므로 `BEFORE_COMMIT`과 `AFTER_COMMIT`에서 각각 실행한다.
+- 비동기 리스너에는 `@Async`와 전용 `Executor`를 함께 지정한다. `@Async` 없이 `AFTER_COMMIT`만 쓰면 같은 스레드에서 동기 실행된다.
+- 이벤트 발행은 Aggregate 메서드가 아니라 Application Service에서 수행한다. `ApplicationEventPublisher`는 인프라 의존성이기 때문이다.
 
 ### 6.3 Spring Batch 내 이벤트 발행 정책
 
-Spring Batch는 chunk 단위 트랜잭션으로 동작하므로 `@TransactionalEventListener(AFTER_COMMIT)`이 chunk commit마다 실행된다.
-
-**결정: 배치 내 이벤트는 chunk 단위가 아닌 Step 완료 후 발행한다.**
-
-```java
-// StepExecutionListener.afterStep()에서 이벤트 발행
-// → chunk 처리 중 부분 실패가 있어도 최종 완료된 범위로만 이벤트 발행 가능
-@Override
-public ExitStatus afterStep(StepExecution stepExecution) {
-    if (stepExecution.getExitStatus().equals(ExitStatus.COMPLETED)) {
-        applicationEventPublisher.publishEvent(new TechnicalPostIndexedEvent(...));
-    }
-    return stepExecution.getExitStatus();
-}
-```
-
-이유:
-- chunk 단위 이벤트 발행은 부분 실패 시 후속 처리가 중복 실행될 수 있다.
-- Step 완료 후 단건 이벤트 발행이 멱등성 보장에 유리하다.
-
-**skip count가 있는 경우 주의사항**
-
-`ExitStatus.COMPLETED`여도 skip policy에 의해 일부 item이 건너뛰어진 경우 `stepExecution.getSkipCount() > 0`일 수 있다.
-skip이 허용 범위 내라면 COMPLETED로 끝나는 배치 특성상, 이 경우에도 이벤트를 발행할지 여부를 결정해야 한다.
-
-**현재 정책**: skip count 여부와 무관하게 `COMPLETED` 상태이면 이벤트를 발행한다.
-이유: 색인 누락된 item은 `summaryAndEmbeddingJob` 재색인 잡이 복구하며, 이벤트 발행 억제보다 후속 재처리가 더 안전하다.
-skip count 임계값 초과 시 Step을 `FAILED`로 끝내는 skip limit 설정으로 이상 상황을 조기에 차단하는 것을 권장한다.
+- 배치 내 이벤트는 chunk 단위가 아니라 Step 완료(`afterStep`) 후 한 번 발행한다. chunk 단위 발행은 부분 실패 시 후속 처리가 중복될 수 있다.
+- `COMPLETED` 상태이면 skip count와 무관하게 발행한다. 색인 누락 item은 `summaryAndEmbeddingJob` 재색인으로 복구하며, skip limit 초과 시 Step을 `FAILED`로 끝내 이상 상황을 차단한다.
 
 ### 6.4 Elasticsearch Projection 일관성 정책
 

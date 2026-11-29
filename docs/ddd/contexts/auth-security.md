@@ -87,18 +87,10 @@ Auth / Security는 `User` 같은 도메인 애그리거트를 직접 소유하�
 
 **현재 canonical seams**
 
-- `AuthCommandService.refreshToken()` / `logout()`은 refresh token cookie 값을 입력으로 받아 Redis의 `RefreshTokenStore`와 JWT type/유효성을 함께 검증한다.
-- `RefreshTokenCookieWriter`는 refresh token의 `Set-Cookie` 작성/삭제 정책(`HttpOnly`, `Secure`, `SameSite=None`, domain, path, max-age)을 한 곳에 모은다.
-- `OAuth2AuthenticationSuccessHandler`는 OAuth/OIDC 성공 후 `OAuth2LoginRefreshTokenIssuer`와 `OAuth2LoginRefreshTokenWriter`를 통해 refresh token만 발급·저장·쿠키화한다.
-- `OAuth2LoginRedirectUrlFactory`는 `jwt.login-success-redirect-uri`를 query 없는 callback base URI로 사용하고 `registered`, `email` query만 조립·인코딩한다. `token` query나 `%s` access token template은 성공 리다이렉트 계약이 아니다.
-- `UserAuthCacheInvalidationListener`는 User Account 이벤트를 받아 인증 캐시를 무효화한다. 온보딩 완료/재활성화는 `AFTER_COMMIT`, 회원 탈퇴는 보안 민감 seam이므로 `BEFORE_COMMIT + AFTER_COMMIT`으로 처리한다.
-
-**브라우저 OAuth 성공 흐름**
-
-1. Spring Security OAuth/OIDC 성공 후 `UserPrincipal`이 인증 주체가 된다.
-2. 서버는 refresh token을 Redis에 저장하고 HttpOnly cookie로 내려준다.
-3. 서버는 프론트 callback으로 redirect하되 URL에는 `registered`, `email`만 포함한다.
-4. 프론트 callback은 cookie를 포함해 `POST /api/v1/auth/refresh`를 호출하고 응답 body의 access token을 사용한다.
+- refresh/logout: `AuthCommandService`가 refresh token cookie 값을 Redis `RefreshTokenStore`와 JWT 유효성으로 함께 검증한다.
+- cookie 정책: `RefreshTokenCookieWriter`가 `Set-Cookie` 작성/삭제 정책을 한 곳에 모은다.
+- OAuth 성공: `OAuth2AuthenticationSuccessHandler`는 refresh token만 발급·저장·쿠키화하고, `OAuth2LoginRedirectUrlFactory`는 redirect URL에 `registered`, `email`만 담는다. access token은 URL에 넣지 않고 `POST /api/v1/auth/refresh`에서만 재발급한다.
+- 인증 캐시: `UserAuthCacheInvalidationListener`가 User Account 이벤트로 캐시를 무효화한다. 회원 탈퇴는 `BEFORE_COMMIT + AFTER_COMMIT`, 나머지는 `AFTER_COMMIT`이다.
 
 **후속 분리 후보**
 

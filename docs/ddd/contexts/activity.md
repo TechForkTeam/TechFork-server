@@ -74,7 +74,7 @@
 - **애그리거트 루트**: `ReadPost`, `Bookmark`, `SearchHistory`
 - **내부 엔티티 / 값 객체 / Projection**: `FirstReadPost`
 - **트랜잭션 내 보장 불변식**: `Bookmark`는 `userId + postId` 조합이 유일해야 한다. `ReadPost`는 같은 사용자+게시글 중복 저장을 허용한다. `FirstReadPost`는 `userId + postId` 유니크 제약으로 "조회수 증가 자격"을 한 번만 부여하는 dedupe ledger 역할을 한다. `SearchHistory`는 같은 검색어를 중복 저장한다 (동일 검색어의 반복 횟수 자체가 개인화 관심 신호가 된다). 행동 기록은 삭제되지 않고 보존된다 (북마크 제외).
-- **현재 코드 평가**: 각 행동 기록이 독립 record aggregate처럼 동작한다. 현재 브랜치 기준으로 `Bookmark`, `ReadPost`, `SearchHistory`는 모두 `activity/<slice>` 아래에서 `presentation / application / domain / infrastructure` 구조로 정리되었다. `ReadPost`는 `SaveReadPostCommand`, `GetReadPostsQuery`, `ReadPostConverter`, `BookmarkLookupService`를 통해 저장/조회/북마크 여부 조합을 분담하고, `ReadPostFirstReadPolicy.markFirstRead()` + `first_read_posts` 유니크 제약으로 최초 조회수 증가를 보호한다. 목록 조회 `size`는 HTTP layer에서 `1..100`으로 검증한다. `SearchHistory`는 `SearchHistoryRequest`, `SaveSearchHistoryCommand`, `ReadHistoryCommandService`로 저장 흐름을 분리했다. 또한 Activity application 서비스의 cross-context 조회는 `UserLookupService`, `PostLookupService`, `PostKeywordLookupService`, `BookmarkLookupService`를 통해 application 간 의존으로 정리되었다. aggregate/value object 강화, hexagonal port/adaptor 적용, `ManyToOne -> id reference` 같은 경계 재설계는 후속 단계로 미룬다.
+- **현재 코드 평가**: 각 행동 기록이 독립 record aggregate처럼 동작하며, `Bookmark`, `ReadPost`, `SearchHistory` 모두 `presentation / application / domain / infrastructure` 구조로 정리되었다. 최초 조회수 증가는 `ReadPostFirstReadPolicy.markFirstRead()`와 `first_read_posts` 유니크 제약이 보호한다. aggregate/value object 강화, hexagonal port/adaptor, `ManyToOne -> id reference` 전환은 후속 단계로 미룬다.
 
 ### `ReadPost`, `Bookmark`, `SearchHistory`
 

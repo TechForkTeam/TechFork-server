@@ -84,19 +84,9 @@
 
 **`viewCount` 동시성 정책**
 
-기존 `viewCount++` 연산은 JPA dirty checking 기반 비원자적 업데이트라 동시 요청 시 Lost Update가 발생한다.
-
-- **결정**: SQL atomic UPDATE 방식 적용
-  ```java
-  @Modifying
-  @Query("UPDATE Post p SET p.viewCount = p.viewCount + 1 WHERE p.id = :id")
-  int incrementViewCount(@Param("id") Long id);
-  ```
-- `@Version` 낙관적 락은 재시도 비용이 발생하고 조회수 같은 통계성 필드에는 부적합하므로 채택하지 않는다.
-- production 경로에서는 `Post.incrementViewCount()` 같은 엔티티 필드 증가를 사용하지 않고 `PostViewCountCommandService`/`PostRepository` 경로를 canonical write path로 둔다.
-- 사용자별 중복 카운트 방지는 `activity/readpost`의 `first_read_posts(user_id, post_id)` 유니크 제약으로 처리한다.
-- `ReadPostCommandService`는 `ReadPostFirstReadPolicy.markFirstRead()`가 성공한 경우에만 조회수를 증가시킨다.
-- `markFirstRead()`는 duplicate key만 "이미 읽음"으로 번역하고, 조회수 증가가 실패하면 `ReadPostErrorCode.READ_POST_VIEW_COUNT_INCREMENT_FAILED`를 던져 `first_read_posts` 마킹과 `read_posts` 저장이 함께 롤백되도록 한다.
+- `viewCount++`는 동시 요청에서 Lost Update가 발생하므로, `PostViewCountCommandService`/`PostRepository`의 SQL atomic UPDATE를 유일한 쓰기 경로로 둔다. `@Version` 낙관적 락은 통계성 필드에 부적합해 채택하지 않는다.
+- 사용자별 중복 카운트는 `first_read_posts(user_id, post_id)` 유니크 제약으로 막고, `markFirstRead()`가 성공한 경우에만 조회수를 올린다.
+- 조회수 증가가 실패하면 `first_read_posts` 마킹과 `read_posts` 저장을 함께 롤백한다.
 
 **누락된 도메인 메서드**
 
