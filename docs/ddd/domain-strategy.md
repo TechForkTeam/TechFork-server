@@ -2,7 +2,7 @@
 
 > DDD 관점에서 TechFork의 비즈니스 문제 공간을 분류하고 컨텍스트 간 관계를 정의한 문서입니다.  
 > 새 팀원 온보딩, 아키텍처 논의, 컨텍스트 경계 결정 시 참조합니다.  
-> 관련 문서: [유비쿼터스 언어](ubiquitous-language/README.md) | [전술 설계](tactical-design.md)
+> 관련 문서: [컨텍스트 문서 인덱스](README.md) | [전술 설계](tactical-design.md)
 
 ---
 

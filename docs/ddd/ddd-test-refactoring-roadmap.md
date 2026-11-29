@@ -1,7 +1,7 @@
 # DDD 전환과 테스트 개선 로드맵
 
 > 목적: TechFork 서버를 DDD 관점으로 점진적으로 개선하면서, 아직 부족한 테스트 코드를 어떤 순서로 작성·개선할지 정리한다.  
-> 관련 문서: [`docs/ddd/ubiquitous-language/README.md`](./ubiquitous-language/README.md)  
+> 관련 문서: [`docs/ddd/README.md`](./README.md)  
 > 기준 시점: **2026-06-21, #432 Auth / Security 문서 동기화 시점**
 
 ## 1. 결론
@@ -84,8 +84,8 @@ DDD 목표 지도 작성
 
 산출물:
 
-- `docs/ddd/ubiquitous-language/README.md`
-- `docs/ddd/ubiquitous-language/` (컨텍스트별 glossary)
+- `docs/ddd/README.md`
+- `docs/ddd/contexts/` (컨텍스트별 glossary)
 
 포함되어야 할 내용:
 

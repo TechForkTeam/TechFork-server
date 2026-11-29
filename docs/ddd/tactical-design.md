@@ -2,7 +2,7 @@
 
 > 애그리거트 루트 식별과 도메인 이벤트 후보를 정리한 문서입니다.
 > 리팩터링, 이벤트 도입, 모델 구조 변경 작업 시 참조합니다.
-> 관련 문서: [도메인 전략 설계](domain-strategy.md) | [유비쿼터스 언어](ubiquitous-language/README.md)
+> 관련 문서: [도메인 전략 설계](domain-strategy.md) | [컨텍스트 문서 인덱스](README.md)
 
 ---
 

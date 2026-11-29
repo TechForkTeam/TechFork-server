@@ -2,7 +2,7 @@
 
 > Historical snapshot: DDD 전환 과정에서 작성된 테스트 갭 분석 문서입니다. 최신 테스트 컨벤션은 `src/test/AGENTS.md`를 따릅니다.
 > 목적: DDD 전환과 테스트 개선 로드맵을 실행하기 전에, 현재 테스트가 어떤 영역을 보호하고 있고 어떤 영역이 비어 있는지 분석한다.  
-> 관련 문서: [`docs/ddd/ubiquitous-language/README.md`](./ubiquitous-language/README.md), [`docs/ddd/ddd-test-refactoring-roadmap.md`](./ddd-test-refactoring-roadmap.md)  
+> 관련 문서: [`docs/ddd/README.md`](./README.md), [`docs/ddd/ddd-test-refactoring-roadmap.md`](./ddd-test-refactoring-roadmap.md)  
 > 기준 시점: **2026-06-03, #411 병합 후 `docs/#412` 시작 시점**
 
 ## 1. 분석 요약
