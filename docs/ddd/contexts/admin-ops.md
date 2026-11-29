@@ -44,6 +44,15 @@
 | 관리자 토큰 | 개발자 토큰 | 현재 API 명칭과 맞춘다 |
 | 알림 | 운영 알림 | Notification 토큰 도메인과 구분해야 한다 |
 
+## 애그리거트 / 불변식
+
+### 요약
+
+- **애그리거트 루트**: 독립 애그리거트 없음
+- **내부 엔티티 / 값 객체 / Projection**: Batch Job Execution, Webhook payload
+- **트랜잭션 내 보장 불변식**: 운영자가 배치를 수동 실행하거나 실패 알림을 보낸다.
+- **현재 코드 평가**: 운영 유스케이스 컨텍스트이며 핵심 도메인 애그리거트는 없다.
+
 ## 주요 근거 파일
 
 - `src/main/java/com/techfork/domain/admin/controller/AdminController.java`

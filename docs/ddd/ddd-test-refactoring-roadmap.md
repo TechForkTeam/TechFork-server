@@ -1,7 +1,7 @@
 # DDD 전환과 테스트 개선 로드맵
 
 > 목적: TechFork 서버를 DDD 관점으로 점진적으로 개선하면서, 아직 부족한 테스트 코드를 어떤 순서로 작성·개선할지 정리한다.  
-> 관련 문서: [`docs/ddd/ubiquitous-language/README.md`](./ubiquitous-language/README.md)  
+> 관련 문서: [`docs/ddd/README.md`](./README.md)  
 > 기준 시점: **2026-06-21, #432 Auth / Security 문서 동기화 시점**
 
 ## 1. 결론
@@ -84,8 +84,8 @@ DDD 목표 지도 작성
 
 산출물:
 
-- `docs/ddd/ubiquitous-language/README.md`
-- `docs/ddd/ubiquitous-language/` (컨텍스트별 glossary)
+- `docs/ddd/README.md`
+- `docs/ddd/contexts/` (컨텍스트별 glossary)
 
 포함되어야 할 내용:
 
@@ -124,13 +124,7 @@ DDD 목표 지도 작성
 
 DDD 리팩터링에 들어가기 전에 테스트 현황을 먼저 파악한다.
 
-권장 산출물:
-
-```text
-docs/ddd/test-gap-analysis.md
-```
-
-2026-04-28 현재 `docs/ddd/test-gap-analysis.md`는 이미 존재하며, 이후 로드맵 업데이트와 함께 같이 최신화하는 것을 기본 원칙으로 둔다.
+이 단계의 산출물이던 테스트 갭 분석 문서는 2026-06-03 기준 스냅샷이어서 삭제했다. 최신 테스트 구조와 컨벤션은 `src/test/AGENTS.md`와 실제 테스트 코드를 기준으로 한다.
 
 분석 항목:
 
@@ -376,7 +370,7 @@ Phase 4는 한 번에 끝내는 단일 단계가 아니라, **두 바퀴**로 �
 - 다른 Aggregate Root를 향한 연관은 장기적으로 ID reference 전환 후보로 본다.
 - ManyToOne을 지금 당장 모두 금지하지는 않지만,
   cross-aggregate 참조는 2차 정리에서 검토 대상으로 명시한다.
-- 값 객체(Value Object) 후보는 tactical-design 문서의 후보 표를 기준으로 우선순위를 정한다.
+- 값 객체(Value Object) 후보는 각 `contexts/*.md`의 "값 객체 후보" 절을 기준으로 우선순위를 정한다.
 ```
 
 산출물:

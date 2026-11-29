@@ -67,33 +67,40 @@
 - Activity application 서비스의 cross-context 조회/명령 의존은 `UserLookupService`, `PostLookupService`, `PostKeywordLookupService`, `BookmarkLookupService`, `PostViewCountCommandService`를 통해 application 간 의존으로 정리되어 있다.
 - aggregate/value object 강화, hexagonal architecture(포트/어댑터), `ManyToOne -> ID reference` 전환은 후속 정리 범위다.
 
+## 애그리거트 / 불변식
+
+### 요약
+
+- **애그리거트 루트**: `ReadPost`, `Bookmark`, `SearchHistory`
+- **내부 엔티티 / 값 객체 / Projection**: `FirstReadPost`
+- **트랜잭션 내 보장 불변식**: `Bookmark`는 `userId + postId` 조합이 유일해야 한다. `ReadPost`는 같은 사용자+게시글 중복 저장을 허용한다. `FirstReadPost`는 `userId + postId` 유니크 제약으로 "조회수 증가 자격"을 한 번만 부여하는 dedupe ledger 역할을 한다. `SearchHistory`는 같은 검색어를 중복 저장한다 (동일 검색어의 반복 횟수 자체가 개인화 관심 신호가 된다). 행동 기록은 삭제되지 않고 보존된다 (북마크 제외).
+- **현재 코드 평가**: 각 행동 기록이 독립 record aggregate처럼 동작하며, `Bookmark`, `ReadPost`, `SearchHistory` 모두 `presentation / application / domain / infrastructure` 구조로 정리되었다. 최초 조회수 증가는 `ReadPostFirstReadPolicy.markFirstRead()`와 `first_read_posts` 유니크 제약이 보호한다. aggregate/value object 강화, hexagonal port/adaptor, `ManyToOne -> id reference` 전환은 후속 단계로 미룬다.
+
+### `ReadPost`, `Bookmark`, `SearchHistory`
+
+- Activity 컨텍스트의 행동 기록 루트 후보.
+- `ReadPost`는 읽기 행위, `SearchHistory`는 검색어 기록, `Bookmark`는 저장 행위를 나타낸다.
+- 현재 코드명 `ScrabPost`는 표준 용어 `Bookmark`로 통일한다.
+
+## 도메인 이벤트
+
+> 우선순위 기준은 [`cross-cutting.md`](../cross-cutting.md)를 따른다.
+
+| 우선순위 | 이벤트 후보 | 영문 클래스명 | 발생 지점 | 주요 구독자 / 후속 처리 | 이유 |
+|---|---|---|---|---|---|
+| P1 | 기술 게시글을 읽음 | `TechnicalPostRead` | `ReadPostCommandService.saveReadPost` | 개인화 프로필 갱신, 추천 정책 | 읽기 행동은 개인화 프로필과 읽은 게시글 제외 정책의 핵심 입력이다. |
+| P1 | 기술 게시글을 처음 읽음 | `TechnicalPostFirstRead` | `ReadPostFirstReadPolicy.markFirstRead` + `PostViewCountCommandService.incrementViewCount` | 인기순 정렬, 분석 | `first_read_posts` dedupe ledger를 통과한 최초 읽기에서만 발생하며 조회수 증가와 인기순 정렬에 직접 연결된다. |
+| P1 | 기술 게시글을 북마크함 | `TechnicalPostBookmarked` | `BookmarkCommandService.addBookmark` | 개인화 프로필 갱신, 추천 튜닝 | 강한 선호 신호로 개인화 품질에 중요하다. |
+| P1 | 북마크가 해제됨 | `BookmarkRemoved` | `BookmarkCommandService.deleteBookmark` | 개인화 프로필 갱신, 추천 튜닝 | 선호 신호 제거로 볼 수 있다. |
+| P1 | 검색어가 기록됨 | `SearchQueryRecorded` | `saveSearchHistory` | 개인화 프로필 갱신, 검색 분석 | 검색 의도는 개인화 프로필의 주요 입력이다. |
+
 ## 주요 근거 파일
 
 - `src/main/java/com/techfork/activity/readpost/domain/ReadPost.java`
-- `src/main/java/com/techfork/activity/readpost/domain/FirstReadPost.java`
-- `src/main/java/com/techfork/activity/readpost/domain/ReadPostErrorCode.java`
 - `src/main/java/com/techfork/activity/readpost/domain/ReadPostFirstReadPolicy.java`
 - `src/main/java/com/techfork/activity/readpost/application/command/ReadPostCommandService.java`
-- `src/main/java/com/techfork/activity/readpost/application/command/SaveReadPostCommand.java`
-- `src/main/java/com/techfork/activity/readpost/application/query/ReadPostQueryService.java`
-- `src/main/java/com/techfork/activity/readpost/application/query/GetReadPostsQuery.java`
-- `src/main/java/com/techfork/activity/readpost/infrastructure/FirstReadPostRepository.java`
-- `src/main/java/com/techfork/activity/readpost/infrastructure/FirstReadPostRepositoryImpl.java`
-- `src/main/java/com/techfork/activity/readpost/presentation/ReadPostConverter.java`
-- `src/main/java/com/techfork/activity/readpost/presentation/ReadPostController.java`
 - `src/main/java/com/techfork/activity/readhistory/domain/SearchHistory.java`
+- `src/main/java/com/techfork/activity/readhistory/application/command/ReadHistoryCommandService.java`
 - `src/main/java/com/techfork/activity/bookmark/domain/Bookmark.java`
 - `src/main/java/com/techfork/activity/bookmark/application/command/BookmarkCommandService.java`
-- `src/main/java/com/techfork/activity/bookmark/application/query/BookmarkQueryService.java`
-- `src/main/java/com/techfork/activity/bookmark/application/query/lookup/BookmarkLookupService.java`
-- `src/main/java/com/techfork/activity/bookmark/infrastructure/BookmarkRepository.java`
-- `src/main/java/com/techfork/activity/bookmark/presentation/BookmarkConverter.java`
-- `src/main/java/com/techfork/activity/bookmark/presentation/BookmarkController.java`
-- `src/main/java/com/techfork/useraccount/application/query/lookup/UserLookupService.java`
-- `src/main/java/com/techfork/post/application/query/lookup/PostLookupService.java`
-- `src/main/java/com/techfork/post/application/command/PostViewCountCommandService.java`
-- `src/main/java/com/techfork/post/application/query/lookup/PostKeywordLookupService.java`
-- `src/main/java/com/techfork/activity/readhistory/application/command/ReadHistoryCommandService.java`
-- `src/main/java/com/techfork/activity/readhistory/application/command/SaveSearchHistoryCommand.java`
-- `src/main/java/com/techfork/activity/readhistory/presentation/SearchHistoryRequest.java`
-- `src/main/java/com/techfork/activity/readhistory/presentation/ReadHistoryController.java`
+- `src/main/java/com/techfork/post/application/query/lookup/`

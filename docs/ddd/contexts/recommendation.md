@@ -38,7 +38,7 @@
 | 내부 용어 | 코드상 표현 | 설명 |
 |---|---|---|
 | 현재 추천 저장 단위 | `RecommendedPost` | 현재 사용자에게 노출 중인 추천 한 건 |
-| 현재 추천 목록 개념 | `RecommendationSet` | 사용자의 현재 추천 목록 전체를 가리키는 표준 개념. post 중복 금지, rank 1..N 연속, 크기 상한을 생성 시 검증한다 |
+| 현재 추천 목록 개념 | `RecommendationSet` | 사용자의 현재 추천 목록 전체를 가리키는 표준 개념. 불변식은 "애그리거트 / 불변식" 절에 정의한다 |
 | 추천 목록 교체 | `RecommendationSetReplacer` | 기존 추천 이력화, 삭제, 신규 저장을 한 트랜잭션에서 수행하는 흐름 |
 | 추천 이력 레코드 | `RecommendationHistory` | 교체된 과거 추천을 보관하는 레코드 |
 | 후보 모델 | `MmrCandidate` | 추천 후보 탐색 후 MMR 입력으로 쓰이는 모델 |
@@ -62,6 +62,49 @@
 | 추천 점수 | 유사도 점수 / MMR 점수 | 점수 종류를 구분해야 한다 |
 | 추천 포스트 | 추천 게시글 | Post 컨텍스트 표준 용어와 맞춘다 |
 | 클릭 추천 | 추천 클릭 | 추천 결과 상호작용이라는 의미를 더 자연스럽게 드러낸다 |
+
+## 애그리거트 / 불변식
+
+### 요약
+
+- **애그리거트 루트**: **표준: `RecommendationSet`** (1차 반영 완료, 저장 단위는 `RecommendedPost`)
+- **내부 엔티티 / 값 객체 / Projection**: `RecommendedPost`, `RecommendationHistory`
+- **트랜잭션 내 보장 불변식**: 아래 "`RecommendationSet` 불변식"에 정의한다.
+- **현재 코드 평가**: `RecommendationSet`이 목록 단위 불변식을 검증하고 `RecommendationSetReplacer`가 교체 흐름을 캡슐화한다. `RecommendedPost` 테이블은 저장 단위로 유지한다 (남은 작업은 [`README.md`](../README.md)의 문서-코드 동기화 상태 참조).
+
+### `RecommendationSet` / `RecommendationHistory`
+
+용어 결정은 위 "용어 정합성 결정"을 따른다. `RecommendedPost` 테이블과 JPA 연관관계는 저장 단위로 유지한다.
+
+- `RecommendationSet`은 특정 사용자의 현재 추천 게시글 목록 전체를 나타내는 개념적 루트다.
+- `RecommendationSet`(`recommendation/domain`)은 `userId`와 `postId`로만 목록을 표현하며 `User`/`Post` JPA 엔티티를 공개 계약에 노출하지 않는다.
+- 추천 재생성 시 기존 추천을 `RecommendationHistory`로 이동하고 새 목록을 저장하는 교체 흐름은 `RecommendationSetReplacer`(`recommendation/application/generation`)가 담당한다. 영속화에 필요한 엔티티 참조는 이 클래스 안에만 두며, ID/projection 기반 계약으로의 전환은 #453에서 다룬다.
+
+**`RecommendationSet` 불변식**
+
+- 같은 post는 목록에 한 번만 포함된다 (`RecommendationSet.of`에서 검증).
+- `rankOrder`는 1..N 연속이어야 한다 (중간 빈 값 없음, `RecommendationSet.of`에서 검증).
+- 새 추천 목록 저장 전 기존 추천은 모두 `RecommendationHistory`로 이동해야 한다 (원자적 교체, `RecommendationSetReplacer`가 같은 트랜잭션 안에서 수행).
+- 한 사용자의 현재 추천 목록 크기는 `RecommendationProperties.mmrFinalSize`(현재 30개)를 초과하지 않는다 (`RecommendationSet.of`에서 검증).
+- 같은 `userId + rankOrder` 조합은 유일해야 한다. 현재 DB에는 `(user_id, post_id)` unique만 있고 이 제약은 없으므로 후속 과제로 남긴다 (DB 마이그레이션 필요).
+
+## 값 객체 후보
+
+> 각 Aggregate 리팩터링 시점에 추출 여부를 판단한다. 추출 기준은 [`cross-cutting.md`](../cross-cutting.md)를 따른다.
+
+| Aggregate | 필드 | VO 후보명 | 추출 이유 |
+|---|---|---|---|
+| `RecommendedPost` | `rankOrder` | `RankOrder` | 1..N 연속 불변식을 생성 시점에 검증하는 VO로 표현할 수 있다. |
+
+## 도메인 이벤트
+
+> 우선순위 기준은 [`cross-cutting.md`](../cross-cutting.md)를 따른다.
+
+| 우선순위 | 이벤트 후보 | 영문 클래스명 | 발생 지점 | 주요 구독자 / 후속 처리 | 이유 |
+|---|---|---|---|---|---|
+| P0 | 추천이 생성됨 | `RecommendationsGenerated` | `LlmRecommendationService.generateRecommendationsForUser` | Notification, Analytics | 사용자에게 보여줄 현재 추천 목록이 바뀌는 핵심 이벤트다. |
+| P1 | 추천 게시글이 클릭됨 | `RecommendationClicked` | `RecommendationHistory.markAsClicked` 후보 | 추천 분석 | 추천 품질 평가와 모델 개선에 중요하지만 현재 호출 흐름은 약하다. |
+| P2 | 추천이 이력화됨 | `RecommendationsArchived` | 기존 `RecommendedPost` → `RecommendationHistory` | 추천 분석 | 추천 품질 분석과 장기 히스토리 분석에 유용하다. |
 
 ## 주요 근거 파일
 

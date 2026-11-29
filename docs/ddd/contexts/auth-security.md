@@ -72,30 +72,38 @@
 | success redirect template / `jwt.redirect-uri` | 로그인 성공 리다이렉트 base URI / `jwt.login-success-redirect-uri` | success callback은 query 없는 base URI를 설정하고 서버가 query를 조립한다 |
 | 관리자 JWT | 개발자 토큰 | 현재 운영 기능의 명칭과 맞춘다 |
 
+## 애그리거트 / 불변식
+
+### 요약
+
+- **애그리거트 루트**: 독립 애그리거트 없음
+- **내부 엔티티 / 값 객체 / Projection**: `RefreshTokenStore`, `RefreshTokenCookieWriter`, `UserAuthCacheStore`, `UserPrincipal`, OAuth login handler
+- **트랜잭션 내 보장 불변식**: refresh token은 Redis 저장소와 cookie wire contract가 함께 맞아야 한다. OAuth 성공 리다이렉트는 access token을 URL에 포함하지 않고 refresh token cookie만 내려준다. access token은 `POST /api/v1/auth/refresh`에서만 재발급한다. 사용자 자체는 User Account 컨텍스트에 속한다.
+- **현재 코드 평가**: Auth / Security는 도메인 애그리거트보다 보안 애플리케이션/인프라 컨텍스트다. OAuth success redirect, refresh/logout, 인증 캐시 무효화는 전술 seam으로 문서와 테스트를 고정한다.
+
+### Auth / Security
+
+Auth / Security는 `User` 같은 도메인 애그리거트를 직접 소유하지 않는다. 전술 설계상 핵심은 토큰/쿠키/리다이렉트/인증 캐시를 다루는 보안 application/infrastructure seam을 명시적으로 고정하는 것이다.
+
+**현재 canonical seams**
+
+- refresh/logout: `AuthCommandService`가 refresh token cookie 값을 Redis `RefreshTokenStore`와 JWT 유효성으로 함께 검증한다.
+- cookie 정책: `RefreshTokenCookieWriter`가 `Set-Cookie` 작성/삭제 정책을 한 곳에 모은다.
+- OAuth 성공: `OAuth2AuthenticationSuccessHandler`는 refresh token만 발급·저장·쿠키화하고, `OAuth2LoginRedirectUrlFactory`는 redirect URL에 `registered`, `email`만 담는다. access token은 URL에 넣지 않고 `POST /api/v1/auth/refresh`에서만 재발급한다.
+- 인증 캐시: `UserAuthCacheInvalidationListener`가 User Account 이벤트로 캐시를 무효화한다. 회원 탈퇴는 `BEFORE_COMMIT + AFTER_COMMIT`, 나머지는 `AFTER_COMMIT`이다.
+
+**후속 분리 후보**
+
+- `JwtProperties`는 현재 JWT secret/expiration과 OAuth 성공·실패 redirect URI를 함께 담는다. 브라우저 OAuth flow 설정이 더 늘어나면 `OAuthRedirectProperties` 같은 별도 configuration object로 분리할 수 있다.
+- User Account 조회 seam은 현재 `UserPrincipal`/인증 캐시 중심으로 충분하지만, 물리 분리 시에는 최소 인증 프로필 published query 또는 ACL로 분리한다.
+
 ## 주요 근거 파일
 
 - `src/main/java/com/techfork/auth/application/command/AuthCommandService.java`
 - `src/main/java/com/techfork/auth/application/command/KakaoLoginCommandService.java`
-- `src/main/java/com/techfork/auth/application/command/input/`
-- `src/main/java/com/techfork/auth/application/command/result/`
-- `src/main/java/com/techfork/auth/presentation/controller/AuthController.java`
-- `src/main/java/com/techfork/auth/presentation/controller/KakaoLoginController.java`
-- `src/main/java/com/techfork/auth/presentation/controller/DeveloperTokenController.java`
-- `src/main/java/com/techfork/auth/presentation/annotation/AuthApi.java`
-- `src/main/java/com/techfork/auth/presentation/converter/`
-- `src/main/java/com/techfork/auth/infrastructure/kakao/KakaoOAuthService.java`
-- `src/main/java/com/techfork/auth/infrastructure/kakao/response/KakaoUserInfoResponse.java`
-- `src/main/java/com/techfork/auth/security/AuthSecurityConstants.java`
 - `src/main/java/com/techfork/auth/security/config/SecurityConfig.java`
 - `src/main/java/com/techfork/auth/security/jwt/JwtUtil.java`
-- `src/main/java/com/techfork/auth/security/jwt/JwtProperties.java`
 - `src/main/java/com/techfork/auth/security/token/RefreshTokenStore.java`
-- `src/main/java/com/techfork/auth/security/cache/UserAuthCacheStore.java`
 - `src/main/java/com/techfork/auth/security/cookie/RefreshTokenCookieWriter.java`
-- `src/main/java/com/techfork/auth/security/util/HeaderUtil.java`
 - `src/main/java/com/techfork/auth/security/cache/UserAuthCacheInvalidationListener.java`
-- `src/main/java/com/techfork/auth/security/oauth/UserPrincipal.java`
-- `src/main/java/com/techfork/auth/security/handler/login/OAuth2AuthenticationSuccessHandler.java`
-- `src/main/java/com/techfork/auth/security/handler/login/OAuth2LoginRedirectUrlFactory.java`
-- `src/main/java/com/techfork/auth/security/handler/login/OAuth2LoginRefreshTokenIssuer.java`
-- `src/main/java/com/techfork/auth/security/handler/login/OAuth2LoginRefreshTokenWriter.java`
+- `src/main/java/com/techfork/auth/security/handler/login/`
