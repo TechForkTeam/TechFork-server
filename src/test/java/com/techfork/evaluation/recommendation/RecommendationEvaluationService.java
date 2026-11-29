@@ -8,17 +8,14 @@ import co.elastic.clients.elasticsearch._types.KnnSearch;
 import com.techfork.activity.readpost.application.query.lookup.ReadPostLookupService;
 import com.techfork.post.domain.projection.PostDocument;
 import com.techfork.recommendation.config.RecommendationProperties;
-import com.techfork.recommendation.domain.RecommendedPost;
-import com.techfork.recommendation.infrastructure.RecommendationHistoryRepository;
-import com.techfork.recommendation.infrastructure.RecommendedPostRepository;
 import com.techfork.recommendation.application.generation.LlmRecommendationService;
+import com.techfork.recommendation.application.generation.RecommendationSetReplacer;
 import com.techfork.recommendation.application.ranking.MmrService;
 import com.techfork.recommendation.application.ranking.MmrService.MmrCandidate;
 import com.techfork.recommendation.application.ranking.MmrService.MmrResult;
 import com.techfork.global.util.RrfScorer;
 import com.techfork.personalization.infrastructure.PersonalizationProfileDocument;
 import com.techfork.personalization.application.query.lookup.PersonalizationProfileLookupService;
-import com.techfork.post.application.query.lookup.PostLookupService;
 import com.techfork.useraccount.domain.User;
 import com.techfork.personalization.infrastructure.PersonalizationProfileDocumentRepository;
 import com.techfork.global.elasticsearch.query.VectorQueryBuilder;
@@ -53,18 +50,15 @@ public class RecommendationEvaluationService extends LlmRecommendationService {
             ElasticsearchClient elasticsearchClient,
             PersonalizationProfileDocumentRepository personalizationProfileDocumentRepository,
             PersonalizationProfileLookupService personalizationProfileLookupService,
-            RecommendedPostRepository recommendedPostRepository,
-            RecommendationHistoryRepository recommendationHistoryRepository,
             ReadPostLookupService readPostLookupService,
-            PostLookupService postLookupService,
             MmrService mmrService,
+            RecommendationSetReplacer recommendationSetReplacer,
             TimeDecayStrategy timeDecayStrategy,
             RecommendationProperties properties,
             VectorQueryBuilder vectorQueryBuilder
     ) {
-        super(elasticsearchClient, personalizationProfileLookupService, recommendedPostRepository,
-                recommendationHistoryRepository, readPostLookupService, postLookupService,
-                mmrService, timeDecayStrategy, properties, vectorQueryBuilder,
+        super(elasticsearchClient, personalizationProfileLookupService, readPostLookupService,
+                mmrService, recommendationSetReplacer, timeDecayStrategy, properties, vectorQueryBuilder,
                 Executors.newSingleThreadExecutor());
         this.elasticsearchClient = elasticsearchClient;
         this.personalizationProfileDocumentRepository = personalizationProfileDocumentRepository;

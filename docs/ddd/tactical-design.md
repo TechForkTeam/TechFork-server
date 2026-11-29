@@ -18,7 +18,7 @@
 | Personalization Profile | 명시적 쓰기 애그리거트 없음 | `PersonalizationProfileDocument`, `UserActivityData` | 같은 `userId` 기준 현재 개인화 프로필 projection은 하나만 유지된다. 프로필 텍스트, 벡터, 핵심 키워드는 함께 재생성된다. | Personalization Profile은 aggregate보다 read model / application service 중심 컨텍스트다. 현재 `PersonalizationProfileService`가 생성 책임을 가진다. |
 | Activity | `ReadPost`, `Bookmark`, `SearchHistory` | `FirstReadPost` | `Bookmark`는 `userId + postId` 조합이 유일해야 한다. `ReadPost`는 같은 사용자+게시글 중복 저장을 허용한다. `FirstReadPost`는 `userId + postId` 유니크 제약으로 "조회수 증가 자격"을 한 번만 부여하는 dedupe ledger 역할을 한다. `SearchHistory`는 같은 검색어를 중복 저장한다 (동일 검색어의 반복 횟수 자체가 개인화 관심 신호가 된다). 행동 기록은 삭제되지 않고 보존된다 (북마크 제외). | 각 행동 기록이 독립 record aggregate처럼 동작한다. 현재 브랜치 기준으로 `Bookmark`, `ReadPost`, `SearchHistory`는 모두 `activity/<slice>` 아래에서 `presentation / application / domain / infrastructure` 구조로 정리되었다. `ReadPost`는 `SaveReadPostCommand`, `GetReadPostsQuery`, `ReadPostConverter`, `BookmarkLookupService`를 통해 저장/조회/북마크 여부 조합을 분담하고, `ReadPostFirstReadPolicy.markFirstRead()` + `first_read_posts` 유니크 제약으로 최초 조회수 증가를 보호한다. 목록 조회 `size`는 HTTP layer에서 `1..100`으로 검증한다. `SearchHistory`는 `SearchHistoryRequest`, `SaveSearchHistoryCommand`, `ReadHistoryCommandService`로 저장 흐름을 분리했다. 또한 Activity application 서비스의 cross-context 조회는 `UserLookupService`, `PostLookupService`, `PostKeywordLookupService`, `BookmarkLookupService`를 통해 application 간 의존으로 정리되었다. aggregate/value object 강화, hexagonal port/adaptor 적용, `ManyToOne -> id reference` 같은 경계 재설계는 후속 단계로 미룬다. |
 | Search | 명시적 쓰기 애그리거트 없음 | `SearchResult` DTO, `PostDocument` read model | 검색어를 기반으로 검색 결과를 계산한다. 검색 결과는 저장되는 도메인 상태가 아니라 조회 결과다. | Search는 애그리거트보다 query service/read model 중심 컨텍스트다. |
-| Recommendation | **표준: `RecommendationSet`** (현재 코드: `RecommendedPost` 단건) | `RecommendedPost`, `RecommendationHistory` | 같은 `userId + rankOrder` 조합은 유일해야 한다. 새 추천 저장 전 기존 추천은 모두 `RecommendationHistory`로 이동해야 한다. `rankOrder`는 1..N 연속이어야 한다. | 현재 `RecommendedPost` 단건이 루트 역할을 하지만 `RecommendationSet` 개념으로 리팩터링 대상이다 (코드 미반영, 유비쿼터스 언어 README의 문서-코드 동기화 상태 참조). |
+| Recommendation | **표준: `RecommendationSet`** (1차 반영 완료, 저장 단위는 `RecommendedPost`) | `RecommendedPost`, `RecommendationHistory` | 같은 `userId + rankOrder` 조합은 유일해야 한다 (DB 제약은 미적용, 앱 레벨에서도 post 중복과 rank 연속성만 검증). 새 추천 저장 전 기존 추천은 모두 `RecommendationHistory`로 이동해야 한다. `rankOrder`는 1..N 연속이어야 한다. | `RecommendationSet`이 목록 단위 불변식을 검증하고 `RecommendationSetReplacer`가 교체 흐름을 캡슐화한다. `RecommendedPost` 테이블은 저장 단위로 유지한다 (남은 작업은 유비쿼터스 언어 README의 문서-코드 동기화 상태 참조). |
 | Auth / Security | 독립 애그리거트 없음 | `RefreshTokenStore`, `RefreshTokenCookieWriter`, `UserAuthCacheStore`, `UserPrincipal`, OAuth login handler | refresh token은 Redis 저장소와 cookie wire contract가 함께 맞아야 한다. OAuth 성공 리다이렉트는 access token을 URL에 포함하지 않고 refresh token cookie만 내려준다. access token은 `POST /api/v1/auth/refresh`에서만 재발급한다. 사용자 자체는 User Account 컨텍스트에 속한다. | Auth / Security는 도메인 애그리거트보다 보안 애플리케이션/인프라 컨텍스트다. OAuth success redirect, refresh/logout, 인증 캐시 무효화는 전술 seam으로 문서와 테스트를 고정한다. |
 | Notification | `NotificationToken` | 없음 | 사용자별 알림 토큰과 활성 여부를 관리한다. 같은 사용자의 토큰은 하나만 활성 상태여야 한다. | 현재 행동은 약하지만 독립 루트 후보로 볼 수 있다. |
 | Admin / Ops | 독립 애그리거트 없음 | Batch Job Execution, Webhook payload | 운영자가 배치를 수동 실행하거나 실패 알림을 보낸다. | 운영 유스케이스 컨텍스트이며 핵심 도메인 애그리거트는 없다. |
@@ -106,22 +106,20 @@ createSocialUser() → PENDING
 
 #### `RecommendationSet` / `RecommendationHistory`
 
-표준 용어는 **`RecommendationSet`** 으로 확정한다. 현재 코드의 `RecommendedPost` 단건 구조는 리팩터링 대상이다.
+표준 용어는 **`RecommendationSet`** 으로 확정하며, 1차로 코드에 반영했다. `RecommendedPost` 테이블과 JPA 연관관계는 저장 단위로 유지한다.
 
 - `RecommendationSet`은 특정 사용자의 현재 추천 게시글 목록 전체를 나타내는 개념적 루트다.
-- 현재 구현에서는 `RecommendedPost` 단건이 저장 단위 역할을 하지만, 비즈니스 개념은 "사용자별 현재 추천 목록"에 가깝다.
-- 추천 재생성 시 기존 `RecommendedPost` 목록이 `RecommendationHistory`로 이동하는 패턴이 `RecommendationSet` 교체 개념을 암묵적으로 구현하고 있다.
+- `RecommendedPost` 단건은 저장 단위 역할을 하고, 비즈니스 개념은 "사용자별 현재 추천 목록"이다.
+- `RecommendationSet`(`recommendation/domain`)은 `userId`와 `postId`로만 목록을 표현하며 `User`/`Post` JPA 엔티티를 공개 계약에 노출하지 않는다.
+- 추천 재생성 시 기존 추천을 `RecommendationHistory`로 이동하고 새 목록을 저장하는 교체 흐름은 `RecommendationSetReplacer`(`recommendation/application/generation`)가 담당한다. 영속화에 필요한 엔티티 참조는 이 클래스 안에만 두며, ID/projection 기반 계약으로의 전환은 #453에서 다룬다.
 
 **`RecommendationSet` 불변식**
 
-- 같은 `userId + rankOrder` 조합은 유일해야 한다.
-- `rankOrder`는 1..N 연속이어야 한다 (중간 빈 값 없음).
-- 새 추천 목록 저장 전 기존 추천은 모두 `RecommendationHistory`로 이동해야 한다 (원자적 교체).
-- 한 사용자의 현재 추천 목록(`RecommendedPost`) 크기는 고정된 상한(현재 20개)을 초과하지 않는다.
-
-**`RecommendationHistory.markAsClicked()` 오타 수정 필요**
-
-현재 코드명 `markAsisClicked` → `markAsClicked`로 변경 필요. (`asis`는 오타)
+- 같은 post는 목록에 한 번만 포함된다 (`RecommendationSet.of`에서 검증).
+- `rankOrder`는 1..N 연속이어야 한다 (중간 빈 값 없음, `RecommendationSet.of`에서 검증).
+- 새 추천 목록 저장 전 기존 추천은 모두 `RecommendationHistory`로 이동해야 한다 (원자적 교체, `RecommendationSetReplacer`가 같은 트랜잭션 안에서 수행).
+- 한 사용자의 현재 추천 목록 크기는 `RecommendationProperties.mmrFinalSize`(현재 30개)를 초과하지 않는다 (`RecommendationSet.of`에서 검증).
+- 같은 `userId + rankOrder` 조합은 유일해야 한다. 현재 DB에는 `(user_id, post_id)` unique만 있고 이 제약은 없으므로 후속 과제로 남긴다 (DB 마이그레이션 필요).
 
 #### Auth / Security
 
@@ -191,7 +189,7 @@ Auth / Security는 `User` 같은 도메인 애그리거트를 직접 소유하�
 | P1 | 기술 게시글을 북마크함 | `TechnicalPostBookmarked` | `BookmarkCommandService.addBookmark` | 개인화 프로필 갱신, 추천 튜닝 | 강한 선호 신호로 개인화 품질에 중요하다. |
 | P1 | 북마크가 해제됨 | `BookmarkRemoved` | `BookmarkCommandService.deleteBookmark` | 개인화 프로필 갱신, 추천 튜닝 | 선호 신호 제거로 볼 수 있다. |
 | P1 | 검색어가 기록됨 | `SearchQueryRecorded` | `saveSearchHistory` | 개인화 프로필 갱신, 검색 분석 | 검색 의도는 개인화 프로필의 주요 입력이다. |
-| P1 | 추천 게시글이 클릭됨 | `RecommendationClicked` | `RecommendationHistory.markAsisClicked` 후보 | 추천 분석 | 추천 품질 평가와 모델 개선에 중요하지만 현재 호출 흐름은 약하다. |
+| P1 | 추천 게시글이 클릭됨 | `RecommendationClicked` | `RecommendationHistory.markAsClicked` 후보 | 추천 분석 | 추천 품질 평가와 모델 개선에 중요하지만 현재 호출 흐름은 약하다. |
 | P2 | RSS 크롤링이 요청됨 | `RssCrawlingRequested` | `CrawlingService.executeCrawling` | 운영 모니터링 | 운영 추적과 중복 실행 분석에 유용하다. |
 | P2 | RSS 피드 수집에 실패함 | `RssFeedFetchFailed` | `RssFeedReader.fetchFeedSafely`, listener | 운영 알림, 운영 모니터링 | 운영 알림/장애 대응 이벤트다. |
 | P2 | 추천이 이력화됨 | `RecommendationsArchived` | 기존 `RecommendedPost` → `RecommendationHistory` | 추천 분석 | 추천 품질 분석과 장기 히스토리 분석에 유용하다. |
