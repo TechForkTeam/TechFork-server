@@ -58,6 +58,15 @@
 | 프로필 검색 | 개인화 검색 | 사용자 프로필 반영 여부를 명확히 표현한다 |
 | 검색어 키워드 | 검색어 / SearchQuery | 입력 문자열과 추천용 키워드를 섞지 않기 위해 |
 
+## 애그리거트 / 불변식
+
+### 요약
+
+- **애그리거트 루트**: 명시적 쓰기 애그리거트 없음
+- **내부 엔티티 / 값 객체 / Projection**: `SearchResult` DTO, `PostDocument` read model
+- **트랜잭션 내 보장 불변식**: 검색어를 기반으로 검색 결과를 계산한다. 검색 결과는 저장되는 도메인 상태가 아니라 조회 결과다.
+- **현재 코드 평가**: Search는 애그리거트보다 query service/read model 중심 컨텍스트다.
+
 ## 주요 근거 파일
 
 - `src/main/java/com/techfork/domain/search/service/SearchService.java`

@@ -53,6 +53,41 @@
 | 검색용 프로필 | 개인화 프로필 | Search 한정 모델로 오해하지 않기 위해 |
 | 관심사 프로필 | 활동 데이터 / 개인화 프로필 | 입력 데이터와 생성 결과를 구분해야 한다 |
 
+## 애그리거트 / 불변식
+
+### 요약
+
+- **애그리거트 루트**: 명시적 쓰기 애그리거트 없음
+- **내부 엔티티 / 값 객체 / Projection**: `PersonalizationProfileDocument`, `UserActivityData`
+- **트랜잭션 내 보장 불변식**: 같은 `userId` 기준 현재 개인화 프로필 projection은 하나만 유지된다. 프로필 텍스트, 벡터, 핵심 키워드는 함께 재생성된다.
+- **현재 코드 평가**: Personalization Profile은 aggregate보다 read model / application service 중심 컨텍스트다. 현재 `PersonalizationProfileService`가 생성 책임을 가진다.
+
+### `PersonalizationProfileDocument` / Personalization Profile
+
+- Personalization Profile 컨텍스트의 핵심 projection/read model.
+- 활동 데이터, 관심사, 게시글 신호를 바탕으로 검색/추천용 개인화 프로필을 생성한다.
+- 현재는 독립 write aggregate보다 `PersonalizationProfileService`가 생성하는 파생 모델에 가깝다.
+- `OnboardingCompletedEvent`, `UserInterestsChangedEvent` 기반 프로필 생성 트리거는 1차 분리되었다.
+- `PersonalizedProfileGeneratedEvent`로 프로필 생성과 추천 생성 트리거가 분리되었다.
+
+## 값 객체 후보
+
+> 각 Aggregate 리팩터링 시점에 추출 여부를 판단한다. 추출 기준은 [`cross-cutting.md`](../cross-cutting.md)를 따른다.
+
+| Aggregate | 필드 | VO 후보명 | 추출 이유 |
+|---|---|---|---|
+| `PersonalizationProfileDocument` | `profileVector` (float[]) | `EmbeddingVector` | 벡터 차원 수 검증, 유사도 계산 메서드를 VO에 위치시킬 수 있다. |
+
+## 도메인 이벤트
+
+> 우선순위 기준은 [`cross-cutting.md`](../cross-cutting.md)를 따른다.
+
+| 우선순위 | 이벤트 후보 | 영문 클래스명 | 발생 지점 | 주요 구독자 / 후속 처리 | 이유 |
+|---|---|---|---|---|---|
+| P0 | 개인화 프로필이 생성됨 | `PersonalizedProfileGeneratedEvent` | `PersonalizationProfileService.generatePersonalizationProfileSync` | 추천 생성, 개인화 검색 준비 완료 | 프로필 projection 저장 성공 후 발행된다. Recommendation 리스너가 `AFTER_COMMIT`에서 이벤트 스냅샷 기반 추천 생성을 수행한다. |
+
+- 도입 상태: `PersonalizedProfileGeneratedEvent`는 도입이 완료되었다. Recommendation 생성 후처리는 이 이벤트로 분리되어 있다.
+
 ## 주요 근거 파일
 
 - `src/main/java/com/techfork/personalization/application/PersonalizationProfileService.java`

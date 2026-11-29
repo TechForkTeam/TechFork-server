@@ -72,6 +72,39 @@
 | success redirect template / `jwt.redirect-uri` | 로그인 성공 리다이렉트 base URI / `jwt.login-success-redirect-uri` | success callback은 query 없는 base URI를 설정하고 서버가 query를 조립한다 |
 | 관리자 JWT | 개발자 토큰 | 현재 운영 기능의 명칭과 맞춘다 |
 
+## 애그리거트 / 불변식
+
+### 요약
+
+- **애그리거트 루트**: 독립 애그리거트 없음
+- **내부 엔티티 / 값 객체 / Projection**: `RefreshTokenStore`, `RefreshTokenCookieWriter`, `UserAuthCacheStore`, `UserPrincipal`, OAuth login handler
+- **트랜잭션 내 보장 불변식**: refresh token은 Redis 저장소와 cookie wire contract가 함께 맞아야 한다. OAuth 성공 리다이렉트는 access token을 URL에 포함하지 않고 refresh token cookie만 내려준다. access token은 `POST /api/v1/auth/refresh`에서만 재발급한다. 사용자 자체는 User Account 컨텍스트에 속한다.
+- **현재 코드 평가**: Auth / Security는 도메인 애그리거트보다 보안 애플리케이션/인프라 컨텍스트다. OAuth success redirect, refresh/logout, 인증 캐시 무효화는 전술 seam으로 문서와 테스트를 고정한다.
+
+### Auth / Security
+
+Auth / Security는 `User` 같은 도메인 애그리거트를 직접 소유하지 않는다. 전술 설계상 핵심은 토큰/쿠키/리다이렉트/인증 캐시를 다루는 보안 application/infrastructure seam을 명시적으로 고정하는 것이다.
+
+**현재 canonical seams**
+
+- `AuthCommandService.refreshToken()` / `logout()`은 refresh token cookie 값을 입력으로 받아 Redis의 `RefreshTokenStore`와 JWT type/유효성을 함께 검증한다.
+- `RefreshTokenCookieWriter`는 refresh token의 `Set-Cookie` 작성/삭제 정책(`HttpOnly`, `Secure`, `SameSite=None`, domain, path, max-age)을 한 곳에 모은다.
+- `OAuth2AuthenticationSuccessHandler`는 OAuth/OIDC 성공 후 `OAuth2LoginRefreshTokenIssuer`와 `OAuth2LoginRefreshTokenWriter`를 통해 refresh token만 발급·저장·쿠키화한다.
+- `OAuth2LoginRedirectUrlFactory`는 `jwt.login-success-redirect-uri`를 query 없는 callback base URI로 사용하고 `registered`, `email` query만 조립·인코딩한다. `token` query나 `%s` access token template은 성공 리다이렉트 계약이 아니다.
+- `UserAuthCacheInvalidationListener`는 User Account 이벤트를 받아 인증 캐시를 무효화한다. 온보딩 완료/재활성화는 `AFTER_COMMIT`, 회원 탈퇴는 보안 민감 seam이므로 `BEFORE_COMMIT + AFTER_COMMIT`으로 처리한다.
+
+**브라우저 OAuth 성공 흐름**
+
+1. Spring Security OAuth/OIDC 성공 후 `UserPrincipal`이 인증 주체가 된다.
+2. 서버는 refresh token을 Redis에 저장하고 HttpOnly cookie로 내려준다.
+3. 서버는 프론트 callback으로 redirect하되 URL에는 `registered`, `email`만 포함한다.
+4. 프론트 callback은 cookie를 포함해 `POST /api/v1/auth/refresh`를 호출하고 응답 body의 access token을 사용한다.
+
+**후속 분리 후보**
+
+- `JwtProperties`는 현재 JWT secret/expiration과 OAuth 성공·실패 redirect URI를 함께 담는다. 브라우저 OAuth flow 설정이 더 늘어나면 `OAuthRedirectProperties` 같은 별도 configuration object로 분리할 수 있다.
+- User Account 조회 seam은 현재 `UserPrincipal`/인증 캐시 중심으로 충분하지만, 물리 분리 시에는 최소 인증 프로필 published query 또는 ACL로 분리한다.
+
 ## 주요 근거 파일
 
 - `src/main/java/com/techfork/auth/application/command/AuthCommandService.java`

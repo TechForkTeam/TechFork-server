@@ -36,8 +36,6 @@
 - Search 는 후보 탐색에 `PostDocument` 를 사용하고, `viewCount` 같은 응답 metadata 는 별도 query composition 으로 읽는다.
 - `Post.create(RssFeedItem, TechBlog)`는 현재 Source 컨텍스트가 정제한 **monolith 내부 handoff DTO** 를 받는 생성 경계로 유지한다.
 - `RssFeedItem` 직접 참조를 없애는 별도 published language, command object, 이벤트 handoff 는 후속 리팩토링 후보로 남긴다.
-- production 경로에서는 `Post.incrementViewCount()` 같은 엔티티 필드 증가를 사용하지 않고 `PostViewCountCommandService`/`PostRepository`의 SQL atomic update를 canonical write path로 둔다.
-- Activity 컨텍스트에서는 `first_read_posts(user_id, post_id)` dedupe ledger를 통과한 최초 읽기에서만 `PostViewCountCommandService.incrementViewCount()`를 호출한다.
 - `PostViewCountCommandService.incrementViewCount()`는 DB 값을 원자적으로 증가시키지만, 이미 로드된 managed `Post`의 `viewCount`를 같은 트랜잭션 안에서 최신 상태로 동기화하지는 않는다.
 - `EDifficultyLevel`은 실제 사용처가 없어 제거되었다. 필요해지면 정책과 함께 재도입한다.
 
@@ -67,6 +65,62 @@
 | 문서 | 검색 문서 / 게시글 projection | `Post` aggregate와 `PostDocument`를 구분해야 한다 |
 | 회사명 | 출처명 | Post에서는 출처 표시를 위한 스냅샷 값이라는 점을 드러내야 한다 |
 | 키워드 | 게시글 키워드 | `keyKeywords`와 혼동하지 않기 위해 |
+
+## 애그리거트 / 불변식
+
+### 요약
+
+- **애그리거트 루트**: `Post`
+- **내부 엔티티 / 값 객체 / Projection**: `PostKeyword`, `PostDocument`, `ContentChunk`
+- **트랜잭션 내 보장 불변식**: URL은 유일해야 한다. 요약/짧은 요약은 `updateSummaries()`로만 교체된다. 키워드는 `clearKeywords() + addKeyword()` 조합으로만 교체된다. 임베딩 완료 시각은 `markAsEmbedded(LocalDateTime)`으로만 기록된다. 조회수 증가는 `PostViewCountCommandService`/`PostRepository`의 SQL atomic UPDATE 경로로만 처리한다.
+- **현재 코드 평가**: `Post`가 핵심 애그리거트 루트다. `PostKeyword`는 `Post` 내부 컬렉션으로 보는 것이 자연스럽다. 조회수 증가는 aggregate 필드 증가가 아니라 command/repository 경로를 canonical write path로 본다 (아래 `Post` 절 참조).
+
+### `Post`
+
+- Post / Content 컨텍스트의 핵심 루트.
+- 팀 용어로는 **기술 게시글**로 설명한다.
+- `PostKeyword`는 독립 루트라기보다 `Post`의 키워드 컬렉션이다.
+- `PostDocument`, `ContentChunk`는 Elasticsearch 검색/추천용 projection이지 RDB 애그리거트 루트가 아니다.
+
+**`viewCount` 동시성 정책**
+
+기존 `viewCount++` 연산은 JPA dirty checking 기반 비원자적 업데이트라 동시 요청 시 Lost Update가 발생한다.
+
+- **결정**: SQL atomic UPDATE 방식 적용
+  ```java
+  @Modifying
+  @Query("UPDATE Post p SET p.viewCount = p.viewCount + 1 WHERE p.id = :id")
+  int incrementViewCount(@Param("id") Long id);
+  ```
+- `@Version` 낙관적 락은 재시도 비용이 발생하고 조회수 같은 통계성 필드에는 부적합하므로 채택하지 않는다.
+- production 경로에서는 `Post.incrementViewCount()` 같은 엔티티 필드 증가를 사용하지 않고 `PostViewCountCommandService`/`PostRepository` 경로를 canonical write path로 둔다.
+- 사용자별 중복 카운트 방지는 `activity/readpost`의 `first_read_posts(user_id, post_id)` 유니크 제약으로 처리한다.
+- `ReadPostCommandService`는 `ReadPostFirstReadPolicy.markFirstRead()`가 성공한 경우에만 조회수를 증가시킨다.
+- `markFirstRead()`는 duplicate key만 "이미 읽음"으로 번역하고, 조회수 증가가 실패하면 `ReadPostErrorCode.READ_POST_VIEW_COUNT_INCREMENT_FAILED`를 던져 `first_read_posts` 마킹과 `read_posts` 저장이 함께 롤백되도록 한다.
+
+**누락된 도메인 메서드**
+
+- `markAsEmbedded(LocalDateTime embeddedAt)` — 임베딩 완료 시각을 기록하는 명시적 메서드가 없다. 현재 `PostEmbeddingWriter`에서 직접 setter 방식으로 처리될 위험이 있다.
+
+## 값 객체 후보
+
+> 각 Aggregate 리팩터링 시점에 추출 여부를 판단한다. 추출 기준은 [`cross-cutting.md`](../cross-cutting.md)를 따른다.
+
+| Aggregate | 필드 | VO 후보명 | 추출 이유 |
+|---|---|---|---|
+| `Post` | `summary`, `shortSummary` | `PostSummary` | `updateSummaries()` 단일 메서드로만 교체되는 두 필드를 VO로 묶으면 불변식이 명확해진다. |
+
+## 도메인 이벤트
+
+> 우선순위 기준은 [`cross-cutting.md`](../cross-cutting.md)를 따른다.
+
+| 우선순위 | 이벤트 후보 | 영문 클래스명 | 발생 지점 | 주요 구독자 / 후속 처리 | 이유 |
+|---|---|---|---|---|---|
+| P0 | 신규 기술 게시글이 저장됨 | `TechnicalPostSaved` | `PostBatchWriter` | Summary/Embedding pipeline | 수집과 요약/색인을 이벤트로 분리하면 크롤링 파이프라인 결합도를 줄일 수 있다. |
+| P0 | 기술 게시글 요약이 생성됨 | `TechnicalPostSummarized` | `PostSummaryProcessor`, `PostSummaryWriter` | Embedding/Indexing pipeline | 요약 완료 후 임베딩 생성이 가능해지는 핵심 상태 전이다. |
+| P0 | 기술 게시글이 색인됨 | `TechnicalPostIndexed` | `PostEmbeddingWriter` | Search, Recommendation | 검색/추천 가능한 콘텐츠가 되었음을 나타내는 핵심 이벤트다. |
+
+- 도입 상태: `TechnicalPostIndexed`는 1차 도입의 다음 후보다. 남은 핵심 이벤트는 검색/추천 콘텐츠 준비 완료를 명시하는 데 집중한다.
 
 ## 주요 근거 파일
 
