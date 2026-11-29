@@ -57,7 +57,7 @@
 - **애그리거트 루트**: `User`
 - **내부 엔티티 / 값 객체 / Projection**: `UserInterestCategory`, `UserInterestKeyword`
 - **트랜잭션 내 보장 불변식**: `socialType + socialId` 조합은 유일해야 한다. 상태 전이는 `PENDING → ACTIVE → WITHDRAWN → PENDING(재활성화)` 경로만 허용된다. 관심 키워드는 반드시 선택된 관심 카테고리에 속해야 한다. 관심사 교체는 `replaceInterests()`로 단일 트랜잭션 내 불변식 검증과 함께 처리된다.
-- **현재 코드 평가**: `User`가 루트다. 계정/온보딩/관심사 불변식을 소유한다. **`replaceInterests()` 도메인 메서드 누락** — 불변식 검증이 서비스 레이어에 산재.
+- **현재 코드 평가**: `User`가 루트다. 계정/온보딩/관심사 불변식을 소유한다. 관심사 교체의 불변식 검증은 `replaceInterests()`가 `User` 안에서 수행한다.
 
 ### `User` / User Account
 
@@ -102,9 +102,10 @@ createSocialUser() → PENDING
 |---|---|---|---|---|---|
 | P0 | 온보딩이 완료됨 | `OnboardingCompletedEvent` | `UserCommandService.completeOnboarding` | 개인화 프로필 생성, 인증 캐시 무효화 | 사용자 상태가 ACTIVE가 되고 관심사가 저장되어 개인화 프로필 생성이 가능해진다. 현재 `AFTER_COMMIT` 리스너로 처리한다. |
 | P0 | 사용자 관심사가 변경됨 | `UserInterestsChangedEvent` | `InterestCommandService.updateUserInterests` | 개인화 프로필 재생성 | 관심사 변경과 개인화 프로필 재생성을 분리했다. 현재 `AFTER_COMMIT` 리스너로 처리한다. |
+| P2 | 사용자가 재활성화됨 | `UserReactivatedEvent` | `UserAuthAccountService.reactivateIfWithdrawn` | 인증 캐시 무효화 | 탈퇴 사용자가 다시 로그인하면 `PENDING`으로 돌아가므로 인증 캐시를 비워야 한다. `AFTER_COMMIT` 리스너로 처리한다. |
 | P2 | 사용자가 탈퇴함 | `UserWithdrawnEvent` | `UserCommandService.withdrawUser` / `User.withdraw` | 인증 캐시 제거, 개인정보 정리, 알림 토큰 정리 | 개인정보 정리, 토큰 무효화, 알림 토큰 비활성화와 연결된다. 인증 캐시 제거는 보안 민감 후처리라 `BEFORE_COMMIT + AFTER_COMMIT`으로 처리한다. |
 
-- 도입 상태: `OnboardingCompletedEvent`, `UserInterestsChangedEvent`, `UserWithdrawnEvent`는 도입이 완료되었다. Personalization Profile과 Auth / Security 후처리는 이 이벤트로 분리되어 있다.
+- 도입 상태: `OnboardingCompletedEvent`, `UserInterestsChangedEvent`, `UserWithdrawnEvent`, `UserReactivatedEvent`는 도입이 완료되었다. Personalization Profile과 Auth / Security 후처리는 이 이벤트로 분리되어 있다.
 
 ## 주요 근거 파일
 
