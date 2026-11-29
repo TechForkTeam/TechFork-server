@@ -376,7 +376,7 @@ Phase 4는 한 번에 끝내는 단일 단계가 아니라, **두 바퀴**로 �
 - 다른 Aggregate Root를 향한 연관은 장기적으로 ID reference 전환 후보로 본다.
 - ManyToOne을 지금 당장 모두 금지하지는 않지만,
   cross-aggregate 참조는 2차 정리에서 검토 대상으로 명시한다.
-- 값 객체(Value Object) 후보는 tactical-design 문서의 후보 표를 기준으로 우선순위를 정한다.
+- 값 객체(Value Object) 후보는 각 `contexts/*.md`의 "값 객체 후보" 절을 기준으로 우선순위를 정한다.
 ```
 
 산출물:
