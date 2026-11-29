@@ -3,6 +3,7 @@ package com.techfork.recommendation.presentation;
 import com.techfork.recommendation.presentation.response.RecommendationListResponse;
 import com.techfork.recommendation.application.command.RecommendationCommandService;
 import com.techfork.recommendation.application.query.RecommendationQueryService;
+import com.techfork.recommendation.application.query.result.GetRecommendationsResult;
 import com.techfork.global.common.code.SuccessCode;
 import com.techfork.global.response.BaseResponse;
 import com.techfork.auth.security.oauth.UserPrincipal;
@@ -26,6 +27,7 @@ public class RecommendationController {
 
     private final RecommendationQueryService recommendationQueryService;
     private final RecommendationCommandService recommendationCommandService;
+    private final RecommendationConverter recommendationConverter;
 
     @Operation(
             summary = "추천 게시글 조회",
@@ -35,7 +37,8 @@ public class RecommendationController {
     public ResponseEntity<BaseResponse<RecommendationListResponse>> getRecommendations(
             @AuthenticationPrincipal UserPrincipal userPrincipal
             ) {
-        RecommendationListResponse response = recommendationQueryService.getRecommendations(userPrincipal.getId());
+        GetRecommendationsResult result = recommendationQueryService.getRecommendations(userPrincipal.getId());
+        RecommendationListResponse response = recommendationConverter.toRecommendationListResponse(result);
         return BaseResponse.of(SuccessCode.OK, response);
     }
 

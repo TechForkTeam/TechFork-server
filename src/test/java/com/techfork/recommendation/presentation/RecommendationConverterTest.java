@@ -1,60 +1,83 @@
 package com.techfork.recommendation.presentation;
 
-import com.techfork.post.domain.Post;
-import com.techfork.recommendation.presentation.response.RecommendedPostDto;
-import com.techfork.recommendation.domain.RecommendedPost;
-import com.techfork.domain.source.entity.TechBlog;
-import com.techfork.useraccount.domain.User;
-import com.techfork.global.util.CloudflareThirdPartyThumbnailOptimizer;
+import com.techfork.recommendation.application.query.result.GetRecommendationsResult;
+import com.techfork.recommendation.application.query.result.RecommendedPostItemResult;
+import com.techfork.recommendation.presentation.response.RecommendationListResponse;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
-import static com.techfork.post.fixture.PostFixture.createPost;
-import static com.techfork.recommendation.fixture.RecommendedPostFixture.recommendedPost;
-import static com.techfork.domain.source.fixture.TechBlogFixture.createTechBlog;
-import static com.techfork.useraccount.fixture.UserFixture.socialUser;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 class RecommendationConverterTest {
 
+    private final RecommendationConverter converter = new RecommendationConverter();
+
     @Nested
-    @DisplayName("toRecommendedPostDto")
-    class ToRecommendedPostDto {
+    @DisplayName("toRecommendationListResponse")
+    class ToRecommendationListResponse {
 
         @Test
-        @DisplayName("추천 DTO 생성 시 썸네일 URL에 Cloudflare 최적화를 적용한다")
-        void postWithThumbnail_OptimizesThumbnailUrl() {
-            CloudflareThirdPartyThumbnailOptimizer thumbnailOptimizer = mock(CloudflareThirdPartyThumbnailOptimizer.class);
-            RecommendationConverter converter = new RecommendationConverter(thumbnailOptimizer);
+        @DisplayName("Result의 모든 필드를 Response로 그대로 옮긴다")
+        void result_MapsAllFieldsToResponse() {
+            LocalDateTime publishedAt = LocalDateTime.of(2026, 4, 1, 9, 0);
+            LocalDateTime recommendedAt = LocalDateTime.of(2026, 4, 13, 8, 0);
+            RecommendedPostItemResult item = RecommendedPostItemResult.builder()
+                    .id(11L)
+                    .postId(101L)
+                    .title("게시글")
+                    .shortSummary("요약")
+                    .company("테스트 회사")
+                    .url("https://test.com/post")
+                    .logoUrl("https://test.com/logo.png")
+                    .thumbnailUrl("https://cdn.test.com/thumb.png")
+                    .viewCount(100L)
+                    .isBookmarked(true)
+                    .publishedAt(publishedAt)
+                    .keywords(List.of("Spring", "JPA"))
+                    .similarityScore(0.9)
+                    .mmrScore(0.85)
+                    .rank(1)
+                    .recommendedAt(recommendedAt)
+                    .build();
 
-            TechBlog techBlog = createTechBlog("테스트 회사", "https://techfork.com");
-            Post post = createPost(
-                    techBlog,
-                    "게시글",
-                    "전체 내용",
-                    "본문 내용",
-                    null,
-                    "요약",
-                    "https://images.example.com/thumb.jpg",
-                    "https://techfork.com/posts/1",
-                    LocalDateTime.now()
+            RecommendationListResponse response = converter.toRecommendationListResponse(
+                    new GetRecommendationsResult(List.of(item), 1)
             );
-            User user = socialUser("social-id", "test@example.com");
-            RecommendedPost recommendedPost = recommendedPost(user, post, 0.9, 0.8, 1);
 
-            when(thumbnailOptimizer.optimize("https://images.example.com/thumb.jpg"))
-                    .thenReturn("https://api.techfork.com/cdn-cgi/image/fit=scale-down,width=480,quality=75,format=auto/https://images.example.com/thumb.jpg");
+            assertThat(response.totalCount()).isEqualTo(1);
+            assertThat(response.recommendations()).singleElement().satisfies(dto -> {
+                assertThat(dto.id()).isEqualTo(11L);
+                assertThat(dto.postId()).isEqualTo(101L);
+                assertThat(dto.title()).isEqualTo("게시글");
+                assertThat(dto.shortSummary()).isEqualTo("요약");
+                assertThat(dto.company()).isEqualTo("테스트 회사");
+                assertThat(dto.url()).isEqualTo("https://test.com/post");
+                assertThat(dto.logoUrl()).isEqualTo("https://test.com/logo.png");
+                assertThat(dto.thumbnailUrl()).isEqualTo("https://cdn.test.com/thumb.png");
+                assertThat(dto.viewCount()).isEqualTo(100L);
+                assertThat(dto.isBookmarked()).isTrue();
+                assertThat(dto.publishedAt()).isEqualTo(publishedAt);
+                assertThat(dto.keywords()).containsExactly("Spring", "JPA");
+                assertThat(dto.similarityScore()).isEqualTo(0.9);
+                assertThat(dto.mmrScore()).isEqualTo(0.85);
+                assertThat(dto.rank()).isEqualTo(1);
+                assertThat(dto.recommendedAt()).isEqualTo(recommendedAt);
+            });
+        }
 
-            RecommendedPostDto result = converter.toRecommendedPostDto(recommendedPost);
+        @Test
+        @DisplayName("빈 Result는 빈 Response로 변환한다")
+        void emptyResult_ReturnsEmptyResponse() {
+            RecommendationListResponse response = converter.toRecommendationListResponse(
+                    GetRecommendationsResult.of(List.of())
+            );
 
-            assertThat(result.thumbnailUrl())
-                    .isEqualTo("https://api.techfork.com/cdn-cgi/image/fit=scale-down,width=480,quality=75,format=auto/https://images.example.com/thumb.jpg");
+            assertThat(response.recommendations()).isEmpty();
+            assertThat(response.totalCount()).isZero();
         }
     }
-
 }
