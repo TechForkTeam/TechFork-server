@@ -10,7 +10,7 @@
 - **기준 단위는 패키지가 아니라 바운디드 컨텍스트다.** 다만 각 문서에 현재 owning package를 함께 적어 코드 탐색 경로를 명확히 한다.
 - **유비쿼터스 언어 문서는 도메인 전략과 왕복한다.** 새 용어가 나오면 먼저 이 문서를 고치고, 경계가 바뀌면 `domain-strategy.md`를 함께 조정한다.
 - **전략 문서에서는 `User Account`와 `Personalization Profile`을 별도 컨텍스트로 본다.** 현재 구현도 `useraccount`와 `personalization` 최상위 패키지로 물리 분리되어 있다.
-- 레거시 코드명(`ScrabPost`, `searchWord`, `markAsisClicked`)은 허용하되, 문서/PR/API에서는 표준 용어를 우선 사용한다.
+- 레거시 코드명(`ScrabPost`, `searchWord`)은 허용하되, 문서/PR/API에서는 표준 용어를 우선 사용한다.
 - 각 컨텍스트 문서는 가능하면 아래 다섯 블록을 유지한다.
   1. 표준 용어
   2. 내부 glossary
@@ -69,8 +69,8 @@
 | `ScrabPost → Bookmark` 통일 | [`activity.md`](./activity.md) | 반영 | legacy 문서 표현 정리, 운영 migration 적용 확인 |
 | `searchWord → query` 통일 | [`activity.md`](./activity.md), [`search.md`](./search.md) | 반영 | legacy JSON alias 정리 여부 결정 |
 | Activity slice DDD 계층 정리 (`Bookmark` / `ReadPost` / `SearchHistory`) | [`activity.md`](./activity.md), [`../tactical-design.md`](../tactical-design.md) | 반영 | aggregate/value object 강화, hexagonal/ID reference 후속 검토 |
-| `RecommendationSet` 표준 용어 확정 | [`recommendation.md`](./recommendation.md) | 미반영 | 현재 추천 목록 aggregate 정리 |
-| `markAsisClicked → markAsClicked` 오타 수정 | [`recommendation.md`](./recommendation.md) | 미반영 | 메서드명/호출부 수정 |
+| `RecommendationSet` 표준 용어 확정 | [`recommendation.md`](./recommendation.md) | 1차 반영 | `userId + rankOrder` unique 제약(DB 마이그레이션), ID/projection 기반 계약(#453), JDBC batch 저장(#462) |
+| `markAsisClicked → markAsClicked` 오타 수정 | [`recommendation.md`](./recommendation.md) | 반영 | 없음 |
 | `TechBlog.markCrawled()` 추가 | [`source-ingestion.md`](./source-ingestion.md) | 미반영 | 도메인 메서드 추가 + 호출부 연결 |
 | `User.replaceInterests()` 추가 | [`user-account.md`](./user-account.md) | 미반영 | aggregate 불변식 검증을 도메인 메서드로 이동 |
 | `Post viewCount` SQL atomic UPDATE 경로 정리 | [`post-content.md`](./post-content.md) | 반영 | `first_read_posts` 기반 dedupe ledger와 함께 유지 |

@@ -4,7 +4,7 @@
 
 ## Owning packages
 
-- `src/main/java/com/techfork/domain/recommendation`
+- `src/main/java/com/techfork/recommendation`
 
 ## 표준 용어
 
@@ -13,7 +13,7 @@
 | 추천 대상 사용자 | `User user` | 추천을 생성할 활성 사용자 |
 | 추천 후보군 | `MmrCandidate` | 사용자 프로필 벡터로 검색한 기술 게시글 후보 |
 | 추천 게시글 | `RecommendedPost` | 현재 사용자에게 노출할 추천 결과 |
-| 추천 목록 | `RecommendationSet` (표준), 현재 코드: `List<RecommendedPost>` | 사용자별 현재 추천 게시글 묶음 |
+| 추천 목록 | `RecommendationSet` (표준, 1차 반영 완료), 저장 단위: `RecommendedPost` | 사용자별 현재 추천 게시글 묶음 |
 | 추천 이력 | `RecommendationHistory` | 과거 추천 결과를 보관한 기록 |
 | 유사도 점수 | `similarityScore` | 사용자 프로필과 게시글 후보 간 관련성 점수 |
 | MMR 점수 | `mmrScore` | 관련성과 다양성을 함께 고려한 추천 선택 점수 |
@@ -30,15 +30,16 @@
 ## 용어 정합성 결정
 
 - 표준 용어는 **`RecommendationSet`** 으로 확정한다.
-- 현재 `RecommendedPost` 단건 구조는 구현상 저장 단위일 뿐, 비즈니스 개념은 “사용자별 현재 추천 목록”이다.
-- `RecommendationHistory.markAsisClicked`는 오타이며 문서 표준은 `markAsClicked`다.
+- `RecommendedPost`는 저장 단위이고, 비즈니스 개념은 “사용자별 현재 추천 목록”이며 코드에서는 `RecommendationSet`으로 표현한다.
+- `RecommendationHistory.markAsClicked`로 메서드명 정리를 마쳤다.
 
 ## 내부 glossary
 
 | 내부 용어 | 코드상 표현 | 설명 |
 |---|---|---|
 | 현재 추천 저장 단위 | `RecommendedPost` | 현재 사용자에게 노출 중인 추천 한 건 |
-| 현재 추천 목록 개념 | `RecommendationSet` | 사용자의 현재 추천 목록 전체를 가리키는 표준 개념 |
+| 현재 추천 목록 개념 | `RecommendationSet` | 사용자의 현재 추천 목록 전체를 가리키는 표준 개념. post 중복 금지, rank 1..N 연속, 크기 상한을 생성 시 검증한다 |
+| 추천 목록 교체 | `RecommendationSetReplacer` | 기존 추천 이력화, 삭제, 신규 저장을 한 트랜잭션에서 수행하는 흐름 |
 | 추천 이력 레코드 | `RecommendationHistory` | 교체된 과거 추천을 보관하는 레코드 |
 | 후보 모델 | `MmrCandidate` | 추천 후보 탐색 후 MMR 입력으로 쓰이는 모델 |
 | 랭킹 결과 | `MmrResult` | MMR 계산 후 선택된 순위 결과 |
@@ -64,9 +65,11 @@
 
 ## 주요 근거 파일
 
-- `src/main/java/com/techfork/domain/recommendation/service/LlmRecommendationService.java`
-- `src/main/java/com/techfork/domain/recommendation/service/MmrService.java`
-- `src/main/java/com/techfork/domain/recommendation/entity/RecommendedPost.java`
-- `src/main/java/com/techfork/domain/recommendation/entity/RecommendationHistory.java`
-- `src/main/java/com/techfork/domain/recommendation/scheduler/RecommendationScheduler.java`
-- `src/main/java/com/techfork/domain/recommendation/listener/PersonalizedProfileGeneratedEventListener.java`
+- `src/main/java/com/techfork/recommendation/application/generation/LlmRecommendationService.java`
+- `src/main/java/com/techfork/recommendation/application/generation/RecommendationSetReplacer.java`
+- `src/main/java/com/techfork/recommendation/application/ranking/MmrService.java`
+- `src/main/java/com/techfork/recommendation/domain/RecommendationSet.java`
+- `src/main/java/com/techfork/recommendation/domain/RecommendedPost.java`
+- `src/main/java/com/techfork/recommendation/domain/RecommendationHistory.java`
+- `src/main/java/com/techfork/recommendation/application/scheduler/RecommendationScheduler.java`
+- `src/main/java/com/techfork/recommendation/application/listener/PersonalizedProfileGeneratedEventListener.java`
