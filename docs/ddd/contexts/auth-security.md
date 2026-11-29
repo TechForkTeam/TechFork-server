@@ -101,26 +101,9 @@ Auth / Security는 `User` 같은 도메인 애그리거트를 직접 소유하�
 
 - `src/main/java/com/techfork/auth/application/command/AuthCommandService.java`
 - `src/main/java/com/techfork/auth/application/command/KakaoLoginCommandService.java`
-- `src/main/java/com/techfork/auth/application/command/input/`
-- `src/main/java/com/techfork/auth/application/command/result/`
-- `src/main/java/com/techfork/auth/presentation/controller/AuthController.java`
-- `src/main/java/com/techfork/auth/presentation/controller/KakaoLoginController.java`
-- `src/main/java/com/techfork/auth/presentation/controller/DeveloperTokenController.java`
-- `src/main/java/com/techfork/auth/presentation/annotation/AuthApi.java`
-- `src/main/java/com/techfork/auth/presentation/converter/`
-- `src/main/java/com/techfork/auth/infrastructure/kakao/KakaoOAuthService.java`
-- `src/main/java/com/techfork/auth/infrastructure/kakao/response/KakaoUserInfoResponse.java`
-- `src/main/java/com/techfork/auth/security/AuthSecurityConstants.java`
 - `src/main/java/com/techfork/auth/security/config/SecurityConfig.java`
 - `src/main/java/com/techfork/auth/security/jwt/JwtUtil.java`
-- `src/main/java/com/techfork/auth/security/jwt/JwtProperties.java`
 - `src/main/java/com/techfork/auth/security/token/RefreshTokenStore.java`
-- `src/main/java/com/techfork/auth/security/cache/UserAuthCacheStore.java`
 - `src/main/java/com/techfork/auth/security/cookie/RefreshTokenCookieWriter.java`
-- `src/main/java/com/techfork/auth/security/util/HeaderUtil.java`
 - `src/main/java/com/techfork/auth/security/cache/UserAuthCacheInvalidationListener.java`
-- `src/main/java/com/techfork/auth/security/oauth/UserPrincipal.java`
-- `src/main/java/com/techfork/auth/security/handler/login/OAuth2AuthenticationSuccessHandler.java`
-- `src/main/java/com/techfork/auth/security/handler/login/OAuth2LoginRedirectUrlFactory.java`
-- `src/main/java/com/techfork/auth/security/handler/login/OAuth2LoginRefreshTokenIssuer.java`
-- `src/main/java/com/techfork/auth/security/handler/login/OAuth2LoginRefreshTokenWriter.java`
+- `src/main/java/com/techfork/auth/security/handler/login/`

@@ -97,30 +97,10 @@
 ## 주요 근거 파일
 
 - `src/main/java/com/techfork/activity/readpost/domain/ReadPost.java`
-- `src/main/java/com/techfork/activity/readpost/domain/FirstReadPost.java`
-- `src/main/java/com/techfork/activity/readpost/domain/ReadPostErrorCode.java`
 - `src/main/java/com/techfork/activity/readpost/domain/ReadPostFirstReadPolicy.java`
 - `src/main/java/com/techfork/activity/readpost/application/command/ReadPostCommandService.java`
-- `src/main/java/com/techfork/activity/readpost/application/command/SaveReadPostCommand.java`
-- `src/main/java/com/techfork/activity/readpost/application/query/ReadPostQueryService.java`
-- `src/main/java/com/techfork/activity/readpost/application/query/GetReadPostsQuery.java`
-- `src/main/java/com/techfork/activity/readpost/infrastructure/FirstReadPostRepository.java`
-- `src/main/java/com/techfork/activity/readpost/infrastructure/FirstReadPostRepositoryImpl.java`
-- `src/main/java/com/techfork/activity/readpost/presentation/ReadPostConverter.java`
-- `src/main/java/com/techfork/activity/readpost/presentation/ReadPostController.java`
 - `src/main/java/com/techfork/activity/readhistory/domain/SearchHistory.java`
+- `src/main/java/com/techfork/activity/readhistory/application/command/ReadHistoryCommandService.java`
 - `src/main/java/com/techfork/activity/bookmark/domain/Bookmark.java`
 - `src/main/java/com/techfork/activity/bookmark/application/command/BookmarkCommandService.java`
-- `src/main/java/com/techfork/activity/bookmark/application/query/BookmarkQueryService.java`
-- `src/main/java/com/techfork/activity/bookmark/application/query/lookup/BookmarkLookupService.java`
-- `src/main/java/com/techfork/activity/bookmark/infrastructure/BookmarkRepository.java`
-- `src/main/java/com/techfork/activity/bookmark/presentation/BookmarkConverter.java`
-- `src/main/java/com/techfork/activity/bookmark/presentation/BookmarkController.java`
-- `src/main/java/com/techfork/useraccount/application/query/lookup/UserLookupService.java`
-- `src/main/java/com/techfork/post/application/query/lookup/PostLookupService.java`
-- `src/main/java/com/techfork/post/application/command/PostViewCountCommandService.java`
-- `src/main/java/com/techfork/post/application/query/lookup/PostKeywordLookupService.java`
-- `src/main/java/com/techfork/activity/readhistory/application/command/ReadHistoryCommandService.java`
-- `src/main/java/com/techfork/activity/readhistory/application/command/SaveSearchHistoryCommand.java`
-- `src/main/java/com/techfork/activity/readhistory/presentation/SearchHistoryRequest.java`
-- `src/main/java/com/techfork/activity/readhistory/presentation/ReadHistoryController.java`
+- `src/main/java/com/techfork/post/application/query/lookup/`
