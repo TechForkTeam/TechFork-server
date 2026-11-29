@@ -10,18 +10,13 @@ import com.techfork.recommendation.application.ranking.MmrService;
 import com.techfork.recommendation.application.ranking.MmrService.MmrCandidate;
 import com.techfork.recommendation.application.ranking.MmrService.MmrResult;
 import com.techfork.recommendation.config.RecommendationProperties;
-import com.techfork.recommendation.domain.RecommendationHistory;
-import com.techfork.recommendation.domain.RecommendedPost;
-import com.techfork.recommendation.infrastructure.RecommendationHistoryRepository;
-import com.techfork.recommendation.infrastructure.RecommendedPostRepository;
+import com.techfork.recommendation.domain.RecommendationSet;
 import com.techfork.global.elasticsearch.query.VectorQueryBuilder;
 import com.techfork.global.util.RrfScorer;
 import com.techfork.global.util.TimeDecayStrategy;
 import com.techfork.global.util.VectorUtil;
 import com.techfork.personalization.application.query.lookup.PersonalizationProfileLookupItem;
 import com.techfork.personalization.application.query.lookup.PersonalizationProfileLookupService;
-import com.techfork.post.application.query.lookup.PostLookupService;
-import com.techfork.post.domain.Post;
 import com.techfork.post.domain.projection.PostDocument;
 import com.techfork.useraccount.domain.User;
 import lombok.RequiredArgsConstructor;
@@ -48,11 +43,9 @@ public class LlmRecommendationService implements RecommendationService {
 
     private final ElasticsearchClient elasticsearchClient;
     private final PersonalizationProfileLookupService personalizationProfileLookupService;
-    private final RecommendedPostRepository recommendedPostRepository;
-    private final RecommendationHistoryRepository recommendationHistoryRepository;
     private final ReadPostLookupService readPostLookupService;
-    private final PostLookupService postLookupService;
     private final MmrService mmrService;
+    private final RecommendationSetReplacer recommendationSetReplacer;
     private final TimeDecayStrategy timeDecayStrategy;
     private final RecommendationProperties properties;
     private final VectorQueryBuilder vectorQueryBuilder;
@@ -105,32 +98,22 @@ public class LlmRecommendationService implements RecommendationService {
             // 3. MMR 적용하여 최종 추천 선택
             List<MmrResult> mmrResults = mmrService.applyMmr(candidates);
 
-            // 4. 기존 추천을 이력으로 보관
-            List<RecommendedPost> oldRecommendations = recommendedPostRepository.findByUserOrderByRankAsc(user);
-            if (!oldRecommendations.isEmpty()) {
-                List<RecommendationHistory> histories = oldRecommendations.stream()
-                        .map(RecommendationHistory::fromRecommendedPost)
-                        .toList();
-                recommendationHistoryRepository.saveAll(histories);
-                recommendedPostRepository.deleteByUser(user);
-            }
-
-            // 5. 새 추천 저장
-            List<RecommendedPost> recommendations = new ArrayList<>();
-            for (MmrResult result : mmrResults) {
-                Post post = postLookupService.getPostReference(result.getPostId());
-                recommendations.add(RecommendedPost.create(
-                        user, post, result.getSimilarityScore(), result.getMmrScore(), result.getRank()
-                ));
-            }
-
-            recommendedPostRepository.saveAll(recommendations);
-            return recommendations.size();
+            // 4. 새 추천 목록으로 교체 (기존 추천 이력화, 삭제, 신규 저장)
+            RecommendationSet recommendationSet = toRecommendationSet(user, mmrResults);
+            return recommendationSetReplacer.replace(user, recommendationSet);
 
         } catch (Exception e) {
             log.error("사용자 {} 추천 생성 실패", user.getId(), e);
             throw new RuntimeException("추천 생성 중 오류가 발생했습니다.", e);
         }
+    }
+
+    private RecommendationSet toRecommendationSet(User user, List<MmrResult> mmrResults) {
+        List<RecommendationSet.Item> items = mmrResults.stream()
+                .map(result -> new RecommendationSet.Item(
+                        result.getPostId(), result.getSimilarityScore(), result.getMmrScore(), result.getRank()))
+                .toList();
+        return RecommendationSet.of(user.getId(), items, properties.getMmrFinalSize());
     }
 
     private List<MmrCandidate> searchCandidates(

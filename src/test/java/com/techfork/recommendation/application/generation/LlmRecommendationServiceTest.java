@@ -12,13 +12,10 @@ import com.techfork.global.elasticsearch.query.VectorQueryBuilder;
 import com.techfork.post.domain.projection.PostDocument;
 import com.techfork.post.fixture.PostDocumentFixture;
 import com.techfork.recommendation.config.RecommendationProperties;
-import com.techfork.recommendation.infrastructure.RecommendedPostRepository;
-import com.techfork.recommendation.infrastructure.RecommendationHistoryRepository;
-import com.techfork.post.domain.Post;
+import com.techfork.recommendation.domain.RecommendationSet;
 import com.techfork.global.util.TimeDecayStrategy;
 import com.techfork.personalization.application.query.lookup.PersonalizationProfileLookupItem;
 import com.techfork.personalization.application.query.lookup.PersonalizationProfileLookupService;
-import com.techfork.post.application.query.lookup.PostLookupService;
 import com.techfork.useraccount.domain.User;
 import com.techfork.useraccount.domain.enums.SocialType;
 import com.techfork.useraccount.fixture.UserFixture;
@@ -63,16 +60,10 @@ class LlmRecommendationServiceTest {
     private PersonalizationProfileLookupService personalizationProfileLookupService;
 
     @Mock
-    private RecommendedPostRepository recommendedPostRepository;
-
-    @Mock
-    private RecommendationHistoryRepository recommendationHistoryRepository;
-
-    @Mock
     private ReadPostLookupService readPostLookupService;
 
     @Mock
-    private PostLookupService postLookupService;
+    private RecommendationSetReplacer recommendationSetReplacer;
 
     @Mock
     private MmrService mmrService;
@@ -92,11 +83,9 @@ class LlmRecommendationServiceTest {
         llmRecommendationService = new LlmRecommendationService(
                 elasticsearchClient,
                 personalizationProfileLookupService,
-                recommendedPostRepository,
-                recommendationHistoryRepository,
                 readPostLookupService,
-                postLookupService,
                 mmrService,
+                recommendationSetReplacer,
                 timeDecayStrategy,
                 properties,
                 vectorQueryBuilder,
@@ -132,7 +121,6 @@ class LlmRecommendationServiceTest {
                     List.of(0.7f, 0.8f),
                     LocalDateTime.of(2026, 5, 5, 9, 0)
             );
-            Post recommendedPost = mock(Post.class);
 
             given(personalizationProfileLookupService.findByUserId(userId))
                     .willReturn(Optional.of(personalizationProfile));
@@ -169,9 +157,7 @@ class LlmRecommendationServiceTest {
                             .mmrScore(0.8)
                             .rank(1)
                             .build()));
-            given(recommendedPostRepository.findByUserOrderByRankAsc(user)).willReturn(List.of());
-            given(postLookupService.getPostReference(501L)).willReturn(recommendedPost);
-            given(recommendedPostRepository.saveAll(anyList())).willAnswer(invocation -> invocation.getArgument(0));
+            given(recommendationSetReplacer.replace(same(user), any(RecommendationSet.class))).willReturn(1);
 
             int createdCount = llmRecommendationService.generateRecommendationsForUser(user);
 
@@ -185,7 +171,12 @@ class LlmRecommendationServiceTest {
             verify(personalizationProfileLookupService, times(1)).findByUserId(userId);
             verify(readPostLookupService).getRecentReadPostIds(userId, 1000);
             verify(vectorQueryBuilder).createExcludeFilter(readPostIds);
-            verify(postLookupService).getPostReference(501L);
+            ArgumentCaptor<RecommendationSet> setCaptor = ArgumentCaptor.forClass(RecommendationSet.class);
+            verify(recommendationSetReplacer).replace(same(user), setCaptor.capture());
+            assertThat(setCaptor.getValue().getUserId()).isEqualTo(userId);
+            assertThat(setCaptor.getValue().getItems())
+                    .extracting(RecommendationSet.Item::postId, RecommendationSet.Item::rank)
+                    .containsExactly(org.assertj.core.groups.Tuple.tuple(501L, 1));
             verify(vectorQueryBuilder).createKnnSearches(
                     eq("titleEmbedding"),
                     eq("summaryEmbedding"),
