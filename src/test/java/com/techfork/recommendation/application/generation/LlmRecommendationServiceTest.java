@@ -36,11 +36,15 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assertions.within;
 import static org.mockito.AdditionalMatchers.aryEq;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyFloat;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.BDDMockito.given;
@@ -176,7 +180,7 @@ class LlmRecommendationServiceTest {
             assertThat(setCaptor.getValue().getUserId()).isEqualTo(userId);
             assertThat(setCaptor.getValue().getItems())
                     .extracting(RecommendationSet.Item::postId, RecommendationSet.Item::rank)
-                    .containsExactly(org.assertj.core.groups.Tuple.tuple(501L, 1));
+                    .containsExactly(tuple(501L, 1));
             verify(vectorQueryBuilder).createKnnSearches(
                     eq("titleEmbedding"),
                     eq("summaryEmbedding"),
@@ -243,6 +247,43 @@ class LlmRecommendationServiceTest {
             assertThat(createdCount).isZero();
             verify(personalizationProfileLookupService, never()).findByUserId(any());
             verify(vectorQueryBuilder).createBm25Query(keyKeywords, 0.6f, 0.2f, 0.2f);
+        }
+
+        @Test
+        @DisplayName("MMR 결과가 비어 있으면 빈 추천 목록으로 교체를 위임한다")
+        void emptyMmrResults_DelegatesEmptySetToReplacer() throws IOException {
+            Long userId = 11L;
+            User user = createUser(userId);
+            stubTwoCandidateSearch(userId);
+            given(mmrService.applyMmr(anyList())).willReturn(List.of());
+            given(recommendationSetReplacer.replace(same(user), any(RecommendationSet.class))).willReturn(0);
+
+            int createdCount = llmRecommendationService.generateRecommendationsForUser(
+                    user, new float[]{0.1f, 0.2f}, List.of("Spring", "JPA"));
+
+            assertThat(createdCount).isZero();
+            ArgumentCaptor<RecommendationSet> setCaptor = ArgumentCaptor.forClass(RecommendationSet.class);
+            verify(recommendationSetReplacer).replace(same(user), setCaptor.capture());
+            assertThat(setCaptor.getValue().isEmpty()).isTrue();
+        }
+
+        @Test
+        @DisplayName("MMR 결과가 불변식을 위반하면 교체하지 않고 RuntimeException으로 감싸 던진다")
+        void invariantViolatingMmrResults_WrapsExceptionAndSkipsReplace() throws IOException {
+            Long userId = 12L;
+            User user = createUser(userId);
+            stubTwoCandidateSearch(userId);
+            given(mmrService.applyMmr(anyList())).willReturn(List.of(
+                    MmrService.MmrResult.builder().postId(501L).similarityScore(0.9).mmrScore(0.8).rank(1).build(),
+                    MmrService.MmrResult.builder().postId(501L).similarityScore(0.7).mmrScore(0.6).rank(2).build()
+            ));
+
+            assertThatThrownBy(() -> llmRecommendationService.generateRecommendationsForUser(
+                    user, new float[]{0.1f, 0.2f}, List.of("Spring", "JPA")))
+                    .isInstanceOf(RuntimeException.class)
+                    .hasMessage("추천 생성 중 오류가 발생했습니다.")
+                    .hasCauseInstanceOf(IllegalArgumentException.class);
+            verify(recommendationSetReplacer, never()).replace(any(), any());
         }
     }
 
@@ -333,6 +374,27 @@ class LlmRecommendationServiceTest {
             assertThat(candidate.getSimilarityScore()).isCloseTo(0.6, within(1e-9));
             verify(timeDecayStrategy).calculateWeight(document.getPublishedAt());
         }
+    }
+
+    private void stubTwoCandidateSearch(Long userId) throws IOException {
+        Query anyQuery = Query.of(query -> query.matchAll(matchAll -> matchAll));
+        given(readPostLookupService.getRecentReadPostIds(userId, 1000)).willReturn(Set.of());
+        given(vectorQueryBuilder.createExcludeFilter(any())).willReturn(anyQuery);
+        given(vectorQueryBuilder.createKnnSearches(
+                anyString(), anyString(), anyString(), any(float[].class),
+                anyFloat(), anyFloat(), anyFloat(), anyInt(), anyInt(), any()
+        )).willReturn(List.of());
+        given(vectorQueryBuilder.createBm25Query(anyList(), anyFloat(), anyFloat(), anyFloat())).willReturn(anyQuery);
+        given(elasticsearchClient.search(
+                ArgumentMatchers.<Function<SearchRequest.Builder, ObjectBuilder<SearchRequest>>>any(),
+                eq(PostDocument.class)
+        )).willReturn(
+                searchResponse(hit("501", 9.0, postDocument(
+                        501L, List.of(0.1f, 0.2f), List.of(0.3f, 0.4f), LocalDateTime.of(2026, 5, 4, 9, 0)))),
+                searchResponse(hit("502", 7.0, postDocument(
+                        502L, List.of(0.5f, 0.6f), List.of(0.7f, 0.8f), LocalDateTime.of(2026, 5, 5, 9, 0))))
+        );
+        given(timeDecayStrategy.calculateWeight(any())).willReturn(1.0);
     }
 
     private SearchResponse<PostDocument> searchResponse(Hit<PostDocument> hit) {

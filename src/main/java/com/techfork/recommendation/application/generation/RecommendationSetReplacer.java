@@ -40,6 +40,12 @@ public class RecommendationSetReplacer {
     private final PostLookupService postLookupService;
 
     /**
+     * 사용자의 현재 추천 목록을 {@code set}으로 교체한다.
+     *
+     * <p>빈 {@code set}을 넘기면 기존 추천을 이력으로 옮기고 삭제한 뒤 새 추천은 저장하지 않는다.
+     * 즉 현재 추천 목록이 비게 되므로, 기존 추천을 유지하려면 호출하는 쪽에서 교체를 건너뛰어야 한다.
+     * ({@code LlmRecommendationService}는 후보가 없으면 교체를 호출하지 않고 기존 추천을 유지한다.)
+     *
      * @return 새로 저장한 추천 개수
      * @throws IllegalArgumentException {@code set}의 사용자가 {@code user}와 다른 경우
      */
