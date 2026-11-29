@@ -22,7 +22,7 @@ public class RecommendationConverter {
                 .build();
     }
 
-    public RecommendedPostDto toRecommendedPostDto(RecommendedPostItemResult item) {
+    private RecommendedPostDto toRecommendedPostDto(RecommendedPostItemResult item) {
         return RecommendedPostDto.builder()
                 .id(item.id())
                 .postId(item.postId())
