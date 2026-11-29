@@ -1,12 +1,46 @@
-# TechFork 전술 설계
+# TechFork 교차 컨텍스트 설계
 
-> 애그리거트 루트 식별과 도메인 이벤트 후보를 정리한 문서입니다.
-> 리팩터링, 이벤트 도입, 모델 구조 변경 작업 시 참조합니다.
+> 여러 바운디드 컨텍스트에 걸쳐 적용되는 용어 규칙, 참조 정책, 이벤트 규약, projection 정책을 정리한 문서입니다.
+> 컨텍스트별 애그리거트, 불변식, 도메인 이벤트는 `contexts/<context>.md`에서 확인합니다.
 > 관련 문서: [도메인 전략 설계](domain-strategy.md) | [컨텍스트 문서 인덱스](README.md)
 
 ---
 
-## 1. 값 객체 추출 기준
+## 1. 사용 원칙
+
+- **기준 단위는 패키지가 아니라 바운디드 컨텍스트다.** 다만 각 문서에 현재 owning package를 함께 적어 코드 탐색 경로를 명확히 한다.
+- **유비쿼터스 언어 문서는 도메인 전략과 왕복한다.** 새 용어가 나오면 먼저 이 문서를 고치고, 경계가 바뀌면 `domain-strategy.md`를 함께 조정한다.
+- **전략 문서에서는 `User Account`와 `Personalization Profile`을 별도 컨텍스트로 본다.** 현재 구현도 `useraccount`와 `personalization` 최상위 패키지로 물리 분리되어 있다.
+- 레거시 코드명(`ScrabPost`, `searchWord`)은 허용하되, 문서/PR/API에서는 표준 용어를 우선 사용한다.
+
+---
+
+## 2. 교차 컨텍스트 용어
+
+### 2.1 검색어, 핵심 키워드, 게시글 키워드 구분
+
+| 표준 용어 | 현재 코드상 표현 | 의미 | 기준 문서 |
+|---|---|---|---|
+| 검색어 / SearchQuery | `query` (legacy alias: `searchWord`) | 사용자가 직접 입력한 검색 문자열 | [`search.md`](./contexts/search.md), [`activity.md`](./contexts/activity.md) |
+| 핵심 키워드 / KeyKeyword | `keyKeywords` | 개인화 프로필에서 추출한 대표 관심 키워드 | [`personalization-profile.md`](./contexts/personalization-profile.md) |
+| 게시글 키워드 / PostKeyword | `PostKeyword.keyword` | 기술 게시글 요약 과정에서 추출된 대표 키워드 | [`post-content.md`](./contexts/post-content.md) |
+
+### 2.2 프로필 용어 구분
+
+| 표준 용어 | 현재 코드상 표현 | 의미 |
+|---|---|---|
+| 계정 프로필 | `User.nickName`, `User.description`, `User.profileImage` | 사용자에게 보이는 기본 프로필 정보 |
+| 개인화 프로필 | `PersonalizationProfileDocument.profileText`, `profileVector` | 검색 리랭킹/추천용 활동 기반 프로필 |
+
+규칙:
+
+- 문서/PR/API에서 **“프로필” 단독 표현은 지양**한다.
+- UI/설정 화면은 `계정 프로필 수정`, 추천/검색 준비 상태는 `개인화 프로필 생성/재생성`으로 쓴다.
+- `PersonalizationProfileDocument`는 `personalization` 컨텍스트의 Elasticsearch read model/projection이다.
+
+---
+
+## 3. 값 객체 추출 기준
 
 현재 코드는 대부분 primitive 필드로 처리하고 있다. 향후 리팩터링 시 VO로 추출하면 불변식 검증과 의미 명확성이 높아지는 후보는 각 `contexts/<context>.md`의 "값 객체 후보" 절에 정리한다. 지금 당장 만들 필요는 없으며, 각 Aggregate 리팩터링 시점에 판단한다.
 
@@ -14,7 +48,7 @@
 
 ---
 
-## 2. 도메인 이벤트 우선순위 기준
+## 4. 도메인 이벤트 우선순위 기준
 
 도입된 이벤트와 향후 이벤트화할 후보는 각 `contexts/<context>.md`의 "도메인 이벤트" 절에 우선순위와 함께 정리한다.
 
@@ -27,9 +61,9 @@
 
 ---
 
-## 3. Cross-Aggregate 참조 정책
+## 5. Cross-Aggregate 참조 정책
 
-### 3.1 결정
+### 5.1 결정
 
 현재 코드는 JPA `@ManyToOne`으로 다른 Aggregate의 Entity를 직접 참조하고 있다 (예: `Post → TechBlog`, `Bookmark → User, Post`, `RecommendedPost → User, Post`).
 
@@ -41,7 +75,7 @@
 - Activity 바운디드 컨텍스트 내부에서는 다른 컨텍스트 조회를 `UserLookupService`, `PostLookupService`, `PostKeywordLookupService`, `BookmarkLookupService` 같은 application 서비스로 통일한다.
 - hexagonal architecture(포트/어댑터) 적용은 이 DDD 정리와 application 경계 정리가 끝난 뒤 후속 단계에서 검토한다.
 
-### 3.2 허용 규칙
+### 5.2 허용 규칙
 
 | 허용 | 금지 |
 |---|---|
@@ -49,12 +83,12 @@
 | 조회/검색 결과 조합 시 cross-aggregate 읽기 | 한 트랜잭션에서 두 Aggregate Root를 동시에 변경 |
 | Projection(read model)에서 여러 컨텍스트 데이터 조합 | Aggregate 내부 엔티티(자식)를 다른 Aggregate에서 직접 참조 |
 
-### 3.3 예외 케이스
+### 5.3 예외 케이스
 
 - `PersonalizationProfileService`는 현재 Personalization Profile 쪽 생성 책임을 맡는 Application Service다. `User`, `Activity`, `Recommendation` 등 여러 컨텍스트를 조합하지만, 각 Aggregate의 상태 변경은 해당 Aggregate의 도메인 메서드를 통해서만 수행해야 한다.
 - 향후 컨텍스트 분리가 필요해지면 그 시점에 직접 참조를 ID 참조로 전환하고 ACL 또는 Anti-Corruption Layer를 도입한다.
 
-### 3.4 #382 현재 phase 유지 계약
+### 5.4 #382 현재 phase 유지 계약
 
 이번 phase 에서는 cross-context 결합을 모두 제거하지 않고, **유지할 seam** 과 **후속 분리 seam** 을 명시적으로 구분한다.
 
@@ -73,17 +107,17 @@
 
 ---
 
-## 4. Domain Event 발행/구독 규약
+## 6. Domain Event 발행/구독 규약
 
-### 4.1 이벤트 네이밍 컨벤션
+### 6.1 이벤트 네이밍 컨벤션
 
 | 규칙 | 예시 |
 |---|---|
 | PascalCase + 과거시제 동사구 + `Event` 접미사 | `UserInterestsChangedEvent`, `TechnicalPostIndexedEvent` |
 | 주어(Aggregate) + 동사(상태 변화) | `PersonalizedProfileGeneratedEvent`, `RecommendationsCreatedEvent` |
-| 한글 설명은 이벤트 표 주석으로만 사용, 코드명은 영문 | 표 §2의 한글 이름은 설명용, 실제 클래스명은 영문 |
+| 한글 설명은 이벤트 표 주석으로만 사용, 코드명은 영문 | 컨텍스트 문서의 도메인 이벤트 표에 적힌 한글 이름은 설명용, 실제 클래스명은 영문 |
 
-### 4.2 발행/구독 기술 규약 (Spring)
+### 6.2 발행/구독 기술 규약 (Spring)
 
 ```java
 // 발행: ApplicationEventPublisher.publishEvent()는 같은 트랜잭션 내 동기 호출
@@ -109,7 +143,7 @@ public void handleProfileGenerated(PersonalizedProfileGeneratedEvent event) { ..
 - **이벤트 발행은 Aggregate 메서드 내부가 아닌 Application Service에서 수행한다.**
   이유: Spring의 `ApplicationEventPublisher`는 인프라 의존성이므로 도메인 레이어에 주입하지 않는다.
 
-### 4.3 Spring Batch 내 이벤트 발행 정책
+### 6.3 Spring Batch 내 이벤트 발행 정책
 
 Spring Batch는 chunk 단위 트랜잭션으로 동작하므로 `@TransactionalEventListener(AFTER_COMMIT)`이 chunk commit마다 실행된다.
 
@@ -140,7 +174,7 @@ skip이 허용 범위 내라면 COMPLETED로 끝나는 배치 특성상, 이 경
 이유: 색인 누락된 item은 `summaryAndEmbeddingJob` 재색인 잡이 복구하며, 이벤트 발행 억제보다 후속 재처리가 더 안전하다.
 skip count 임계값 초과 시 Step을 `FAILED`로 끝내는 skip limit 설정으로 이상 상황을 조기에 차단하는 것을 권장한다.
 
-### 4.4 Elasticsearch Projection 일관성 정책
+### 6.4 Elasticsearch Projection 일관성 정책
 
 `PostDocument`, `PersonalizationProfileDocument`는 검색/추천을 위한 read model projection이다. 특히 `PersonalizationProfileDocument`는 Personalization Profile 컨텍스트가 생성하지만 Aggregate가 아니며, Search/Recommendation은 이를 읽는 소비자일 뿐 소유하지 않는다.
 

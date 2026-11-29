@@ -7,18 +7,14 @@
 
 ## 1. 사용 원칙
 
-- **기준 단위는 패키지가 아니라 바운디드 컨텍스트다.** 다만 각 문서에 현재 owning package를 함께 적어 코드 탐색 경로를 명확히 한다.
-- **유비쿼터스 언어 문서는 도메인 전략과 왕복한다.** 새 용어가 나오면 먼저 이 문서를 고치고, 경계가 바뀌면 `domain-strategy.md`를 함께 조정한다.
-- **전략 문서에서는 `User Account`와 `Personalization Profile`을 별도 컨텍스트로 본다.** 현재 구현도 `useraccount`와 `personalization` 최상위 패키지로 물리 분리되어 있다.
-- 레거시 코드명(`ScrabPost`, `searchWord`)은 허용하되, 문서/PR/API에서는 표준 용어를 우선 사용한다.
+- 기준 단위, 용어 사용 원칙, 교차 컨텍스트 용어는 [`cross-cutting.md`](./cross-cutting.md)를 따른다.
+- 각 컨텍스트 문서 안에서 같은 사실은 한 곳에만 쓴다. 이 README는 링크와 상태만 가진다.
 - 각 컨텍스트 문서는 가능하면 아래 다섯 블록을 유지한다.
   1. 표준 용어
   2. 내부 glossary
   3. 혼동 금지 / legacy 메모
   4. 금지 표현 / 권장 표현
   5. 주요 근거 파일
-
----
 
 ## 2. 컨텍스트 문서 맵
 
@@ -34,31 +30,6 @@
 | Auth / Security | [`auth-security.md`](./contexts/auth-security.md) | `src/main/java/com/techfork/auth` | 인증 애플리케이션 서비스 + 보안 인프라 |
 | Notification | [`notification.md`](./contexts/notification.md) | `src/main/java/com/techfork/domain/notification` | 알림 토큰 저장과 활성화 상태 |
 | Admin / Ops | [`admin-ops.md`](./contexts/admin-ops.md) | `src/main/java/com/techfork/domain/admin` | 운영자 진입점, 수동 배치 실행, 운영 알림 연계 |
-
----
-
-## 3. 교차 컨텍스트 표준 용어
-
-### 3.1 검색어, 핵심 키워드, 게시글 키워드 구분
-
-| 표준 용어 | 현재 코드상 표현 | 의미 | 기준 문서 |
-|---|---|---|---|
-| 검색어 / SearchQuery | `query` (legacy alias: `searchWord`) | 사용자가 직접 입력한 검색 문자열 | [`search.md`](./contexts/search.md), [`activity.md`](./contexts/activity.md) |
-| 핵심 키워드 / KeyKeyword | `keyKeywords` | 개인화 프로필에서 추출한 대표 관심 키워드 | [`personalization-profile.md`](./contexts/personalization-profile.md) |
-| 게시글 키워드 / PostKeyword | `PostKeyword.keyword` | 기술 게시글 요약 과정에서 추출된 대표 키워드 | [`post-content.md`](./contexts/post-content.md) |
-
-### 3.2 프로필 용어 구분
-
-| 표준 용어 | 현재 코드상 표현 | 의미 |
-|---|---|---|
-| 계정 프로필 | `User.nickName`, `User.description`, `User.profileImage` | 사용자에게 보이는 기본 프로필 정보 |
-| 개인화 프로필 | `PersonalizationProfileDocument.profileText`, `profileVector` | 검색 리랭킹/추천용 활동 기반 프로필 |
-
-규칙:
-
-- 문서/PR/API에서 **“프로필” 단독 표현은 지양**한다.
-- UI/설정 화면은 `계정 프로필 수정`, 추천/검색 준비 상태는 `개인화 프로필 생성/재생성`으로 쓴다.
-- `PersonalizationProfileDocument`는 `personalization` 컨텍스트의 Elasticsearch read model/projection이다.
 
 ---
 
